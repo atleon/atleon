@@ -1,7 +1,6 @@
 package io.atleon.rabbitmq;
 
 import com.rabbitmq.client.Connection;
-import com.rabbitmq.client.ConnectionFactory;
 import io.atleon.util.ConfigLoading;
 import io.atleon.util.Configurable;
 
@@ -28,14 +27,6 @@ public class RabbitMQConfig {
     public Connection buildConnection() throws IOException {
         return ConfigurableConnectionSupplier.load(properties, AloConfiguratorConnectionSupplier::new)
                 .getConnection();
-    }
-
-    /**
-     * @deprecated Use {@link #buildConnection()}
-     */
-    @Deprecated
-    public ConnectionFactory buildConnectionFactory() {
-        return AloConnectionFactory.create(properties);
     }
 
     public Map<String, Object> modifyAndGetProperties(Consumer<Map<String, Object>> modifier) {
