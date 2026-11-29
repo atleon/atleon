@@ -192,7 +192,30 @@ public final class KafkaReceiver<K, V> {
     }
 
     /**
-     * Receive records from the specified partitions with automatic acknowledgment.
+     * Receive records from <b>all</b> partitions of the specified topics with automatic
+     * acknowledgment. This reception mode does not require configuring a {@code group.id}; when
+     * that is the case, a non-committing offset tracking strategy must be configured.
+     * <p>
+     * Each {@link ConsumerRecord} is wrapped as a {@link Mono}, which, upon successful emission
+     * completion (i.e., {@link reactor.core.publisher.SignalType#ON_COMPLETE}), will result in
+     * automatically acknowledging the originating {@link KafkaReceiverRecord}. Note that
+     * downstream errors typically result in cancellation.
+     * <p>
+     * <b>Important</b>: This mode of reception does <i>not</i> guarantee processing (at least
+     * once) in the presence of downstream asynchronous boundaries.
+     *
+     * @param topics The collection of topics from which to assign <b>all</b> partitions
+     * @return A {@link Flux} of {@link Mono} instances, each wrapping a {@link ConsumerRecord}
+     * with automatic acknowledgment behavior
+     */
+    public Flux<Mono<ConsumerRecord<K, V>>> receiveAutoAckWithoutBalance(Collection<String> topics) {
+        return receiveAutoAck(ConsumptionSpec.assignAll(topics));
+    }
+
+    /**
+     * Receive records from the specified partitions with automatic acknowledgment. This reception
+     * mode does not require configuring a {@code group.id}; when that is the case, a
+     * non-committing offset tracking strategy must be configured.
      * <p>
      * Each {@link ConsumerRecord} is wrapped as a {@link Mono}, which, upon successful emission
      * completion (i.e., {@link reactor.core.publisher.SignalType#ON_COMPLETE}), will result in
@@ -207,7 +230,7 @@ public final class KafkaReceiver<K, V> {
      * with automatic acknowledgment behavior
      */
     public Flux<Mono<ConsumerRecord<K, V>>> receiveAutoAckWithAssignment(Collection<TopicPartition> topicPartitions) {
-        return receiveAutoAck(ConsumptionSpec.assign(topicPartitions));
+        return receiveAutoAck(ConsumptionSpec.assignFixed(topicPartitions));
     }
 
     /**
@@ -323,7 +346,7 @@ public final class KafkaReceiver<K, V> {
 
         ConsumptionSpec consumptionSpec = recordRanges.stream()
                 .map(RecordRange::topicPartition)
-                .collect(Collectors.collectingAndThen(Collectors.toList(), ConsumptionSpec::assign));
+                .collect(Collectors.collectingAndThen(Collectors.toList(), ConsumptionSpec::assignFixed));
 
         Scheduler timer = options.createAuxiliaryScheduler();
         return receiveManual(new PollingSubscriptionFactory<>(boundedOptions), consumptionSpec)

@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -62,7 +63,7 @@ class PollingSubscriptionFactoryTest {
                 .build();
 
         KafkaReceiver.create(options)
-                .receiveManual(Collections.singletonList(topic))
+                .receiveManual(List.of(topic))
                 .as(it -> StepVerifier.create(it, 1))
                 .then(polled.asFlux().take(5).then()::block)
                 .then(() -> mockConsumer.addRecord(new ConsumerRecord<>(topic, 0, 0L, "key", "value")))
@@ -95,7 +96,7 @@ class PollingSubscriptionFactoryTest {
 
         ConsumerListener consumerListener = ConsumerListener.doOnPartitionsAssignedOnce((consumer, partitions) -> {
             if (partitions.contains(firstTopicPartition)) {
-                consumer.pause(Collections.singletonList(firstTopicPartition));
+                consumer.pause(List.of(firstTopicPartition));
             }
         });
         KafkaReceiverOptions<String, String> options = KafkaReceiverOptions.newBuilder(__ -> mockConsumer)
@@ -106,7 +107,7 @@ class PollingSubscriptionFactoryTest {
                 .build();
 
         KafkaReceiver.create(options)
-                .receiveManual(Collections.singletonList(topic))
+                .receiveManual(List.of(topic))
                 .as(it -> StepVerifier.create(it, 1))
                 .then(polled.asFlux().take(5).then()::block)
                 .then(() -> mockConsumer.addRecord(new ConsumerRecord<>(topic, 0, 0L, "key", "value")))
@@ -144,7 +145,7 @@ class PollingSubscriptionFactoryTest {
 
         AtomicReference<KafkaReceiverRecord<String, String>> firstReceived = new AtomicReference<>();
         KafkaReceiver.create(options)
-                .receiveManual(Collections.singletonList(topic))
+                .receiveManual(List.of(topic))
                 .as(StepVerifier::create)
                 .then(polled.asFlux().take(5).then()::block)
                 .then(() -> {
@@ -193,7 +194,7 @@ class PollingSubscriptionFactoryTest {
 
         AtomicReference<KafkaReceiverRecord<String, String>> firstReceived = new AtomicReference<>();
         KafkaReceiver.create(options)
-                .receiveManual(Collections.singletonList(topic))
+                .receiveManual(List.of(topic))
                 .as(StepVerifier::create)
                 .then(polled.asFlux().take(5).then()::block)
                 .then(() -> {
@@ -237,7 +238,7 @@ class PollingSubscriptionFactoryTest {
                 .build();
 
         KafkaReceiver.create(options)
-                .receiveManual(Collections.singletonList(topic))
+                .receiveManual(List.of(topic))
                 .as(it -> StepVerifier.create(it, 1))
                 .then(polled.asFlux().take(5).then()::block)
                 .then(() -> mockConsumer.rebalance(Collections.emptyList()))
@@ -286,7 +287,7 @@ class PollingSubscriptionFactoryTest {
 
         AtomicReference<KafkaReceiverRecord<String, String>> received = new AtomicReference<>();
         KafkaReceiver.create(options)
-                .receiveTxManual(Mono.just(txManager), Collections.singletonList(topic))
+                .receiveTxManual(Mono.just(txManager), List.of(topic))
                 .as(it -> StepVerifier.create(it, 1))
                 .then(polled.asFlux().take(5).then()::block)
                 .then(() -> mockConsumer.addRecord(new ConsumerRecord<>(topic, 0, 0L, "key", "value")))
@@ -347,7 +348,7 @@ class PollingSubscriptionFactoryTest {
                 .build();
 
         KafkaReceiver.create(options)
-                .receiveTxManual(Mono.just(txManager), Collections.singletonList(topic))
+                .receiveTxManual(Mono.just(txManager), List.of(topic))
                 .as(it -> StepVerifier.create(it, 1))
                 .expectErrorMatches(it -> it instanceof IllegalStateException
                         && it.getMessage().equals("Partitions lost during transactional reception"))
@@ -417,7 +418,7 @@ class PollingSubscriptionFactoryTest {
             public void onComplete() {}
         };
         Subscription subscription = new PollingSubscriptionFactory<>(options)
-                .transactional(txManager, ConsumptionSpec.subscribe(Collections.singletonList(topic)), subscriber);
+                .transactional(txManager, ConsumptionSpec.subscribe(List.of(topic)), subscriber);
 
         try {
             subscription.request(1L);
@@ -486,7 +487,7 @@ class PollingSubscriptionFactoryTest {
             public void onComplete() {}
         };
         Subscription subscription = new PollingSubscriptionFactory<>(options)
-                .transactional(txManager, ConsumptionSpec.subscribe(Collections.singletonList(topic)), subscriber);
+                .transactional(txManager, ConsumptionSpec.subscribe(List.of(topic)), subscriber);
 
         try {
             subscription.request(1L);
@@ -562,8 +563,7 @@ class PollingSubscriptionFactoryTest {
             public void onComplete() {}
         };
         Subscription subscription = new PollingSubscriptionFactory<>(options)
-                .transactional(
-                        txManager, ConsumptionSpec.assign(Collections.singletonList(topicPartition)), subscriber);
+                .transactional(txManager, ConsumptionSpec.assignFixed(List.of(topicPartition)), subscriber);
 
         try {
             subscription.request(1L);

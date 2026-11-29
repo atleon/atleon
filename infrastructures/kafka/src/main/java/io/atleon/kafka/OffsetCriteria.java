@@ -39,8 +39,8 @@ public abstract class OffsetCriteria {
      * min-criteria, points to Record's offset produced at-or-after given timestamp. If used as a
      * max-criteria, points to a Record's offset produced at-or-before given timestamp.
      */
-    public static OffsetCriteria timestamp(long epochMillis) {
-        return new Timestamp(epochMillis);
+    public static OffsetCriteria timestamp(long value) {
+        return new Timestamp(value);
     }
 
     /**
@@ -95,14 +95,19 @@ public abstract class OffsetCriteria {
 
     public static final class Timestamp extends OffsetCriteria {
 
-        private final long epochMillis;
+        private final long value;
 
-        private Timestamp(long epochMillis) {
-            this.epochMillis = epochMillis;
+        private Timestamp(long value) {
+            this.value = value;
         }
 
+        @Deprecated
         public long epochMillis() {
-            return epochMillis;
+            return value();
+        }
+
+        public long value() {
+            return value;
         }
     }
 

@@ -2,6 +2,7 @@ package io.atleon.kafka;
 
 import io.atleon.kafka.embedded.EmbeddedKafka;
 import org.apache.kafka.clients.CommonClientConfigs;
+import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -152,6 +153,75 @@ class KafkaReceiverTest {
                 .consumeNextWith(it -> assertEquals(senderRecord1.value(), it.value()))
                 .thenCancel()
                 .verify();
+    }
+
+    @Test
+    public void receiveAutoAckWithoutBalance_givenSeekToTimestampOnce_expectsConsumptionStateKeeping() {
+        String topic = UUID.randomUUID().toString();
+        long now = System.currentTimeMillis();
+
+        KafkaSenderRecord<String, String, Object> senderRecord1 =
+                KafkaSenderRecord.create(new ProducerRecord<>(topic, null, now, "key", "value1"), null);
+        KafkaSenderRecord<String, String, Object> senderRecord2 =
+                KafkaSenderRecord.create(new ProducerRecord<>(topic, null, now + 1, "key", "value2"), null);
+        KafkaSenderRecord<String, String, Object> senderRecord3 =
+                KafkaSenderRecord.create(new ProducerRecord<>(topic, null, now + 2, "key", "value3"), null);
+
+        sendStrings(senderRecord1, senderRecord2, senderRecord3);
+
+        ConsumerListener.Closure closureListener = ConsumerListener.closure();
+        KafkaReceiverOptions<String, String> receiverOptions = newStringReceiverOptionsBuilder()
+                .consumerListener(closureListener)
+                .build();
+
+        KafkaReceiver.create(receiverOptions)
+                .receiveAutoAckWithoutBalance(Collections.singletonList(topic))
+                .take(2)
+                .concatMap(Function.identity())
+                .as(StepVerifier::create)
+                .consumeNextWith(it -> assertEquals(senderRecord1.value(), it.value()))
+                .consumeNextWith(it -> assertEquals(senderRecord2.value(), it.value()))
+                .expectComplete()
+                .verify(Duration.ofSeconds(10));
+
+        assertNull(closureListener.closed().block(Duration.ofSeconds(10)));
+
+        ConsumerListener seekListener = ConsumerListener.seekToTimestampOnce(now + 1);
+        ConsumerListener.Closure seekingClosureListener = ConsumerListener.closure();
+        KafkaReceiverOptions<String, String> seekingReceiverOptions = receiverOptions.toBuilder()
+                .consumerListener(new ConsumerListener() {
+                    @Override
+                    public void onPartitionsAssigned(Consumer<?, ?> consumer, Collection<TopicPartition> partitions) {
+                        seekListener.onPartitionsAssigned(consumer, partitions);
+                    }
+
+                    @Override
+                    public void close() {
+                        seekingClosureListener.close();
+                    }
+                })
+                .build();
+
+        KafkaReceiver.create(seekingReceiverOptions)
+                .receiveAutoAckWithoutBalance(Collections.singletonList(topic))
+                .take(1)
+                .concatMap(Function.identity())
+                .as(StepVerifier::create)
+                .consumeNextWith(it -> assertEquals(senderRecord2.value(), it.value()))
+                .expectComplete()
+                .verify(Duration.ofSeconds(10));
+
+        assertNull(seekingClosureListener.closed().block(Duration.ofSeconds(10)));
+
+        // Reusing the seek-once listener must resume from the committed offset on this subscription.
+        KafkaReceiver.create(seekingReceiverOptions)
+                .receiveAutoAckWithoutBalance(Collections.singletonList(topic))
+                .take(1)
+                .concatMap(Function.identity())
+                .as(StepVerifier::create)
+                .consumeNextWith(it -> assertEquals(senderRecord3.value(), it.value()))
+                .expectComplete()
+                .verify(Duration.ofSeconds(10));
     }
 
     @Test
