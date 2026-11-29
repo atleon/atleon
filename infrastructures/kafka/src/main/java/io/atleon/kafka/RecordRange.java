@@ -142,7 +142,7 @@ final class RecordRange {
 
     private static OffsetSpec toTimestampSpec(OffsetCriteria offsetCriteria, Extrema extrema) {
         OffsetCriteria.Timestamp timestampEndpoint = OffsetCriteria.Timestamp.class.cast(offsetCriteria);
-        return OffsetSpec.forTimestamp(timestampEndpoint.epochMillis() + (extrema == Extrema.MAX ? 1 : 0));
+        return OffsetSpec.forTimestamp(timestampEndpoint.value() + (extrema == Extrema.MAX ? 1 : 0));
     }
 
     private static <K, V> SortedMap<K, V> sortPresent(Map<K, Optional<V>> map, Comparator<? super K> comparator) {
