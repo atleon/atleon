@@ -3,17 +3,31 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [0.49.0]
+atleon `0.49.0` is a beta release containing updates outlined below
+
+### Additions
+* [#638] Core: Added `AloFlux::limitThroughput` overloads accepting a fixed `Rate`, with an optional `Scheduler`
+* [#642] Kafka: Added `KafkaReceiver::receiveAutoAckWithoutBalance` to consume all partitions of the specified topics without group balancing; `group.id` is optional when using a non-committing offset tracking strategy
+* [#642] Kafka: Added `ConsumerListener::seekToTimestampOnce` and `ConsumerListener::seekToEndOnce` to seek each partition on its first assignment; timestamp seeking falls back to the end when no matching offset exists
+
+### Fixes
+* [#640] RabbitMQ: Deprecated `AloRabbitMQReceiver::from` and `AloRabbitMQSender::from` in favor of their `create` factory methods
+* [#644] Kafka: Deprecated `KafkaBoundedReceiver` in favor of `KafkaReceiver::receiveAutoAckInRanges`, and `OffsetCriteria::consumerGroup` in favor of querying offsets with `ReactiveAdmin` and using `OffsetRangeProvider::usingRawOffsetRanges`
+
+### Removals
+* [#638] Core: Removed deprecated `RateLimitingConfig` and the `AloFlux::limitPerSecond` overloads accepting it; use `limitThroughput` instead
+* [#640] RabbitMQ: Removed deprecated connection factory methods and legacy message/result accessors, including `AloConnectionFactory::from`, `RabbitMQConfig::buildConnectionFactory`, `RabbitMQConfigSource::createConnectionFactory`/`createConnectionFactoryNow`, `get*` accessors, `isAck`, and `isRedeliver`
+
 # [0.48.0]
 atleon `0.48.0` is a beta release containing updates outlined below
 
 ### Additions
-
 * [#624] Core: Added `ReactiveCircuitBreaker` and `AloFlux::addAloCircuitBreaking` to suspend processing when a circuit breaker trips and report processing outcomes through `Alo` acknowledgements
 * [#627] Core: Refactored throughput limiting into improved, externalizable  `ReactiveThroughputLimiter` API (replacing `ThroughputGrantor` and `DelayAppliators` internal APIs)
 * [#627] Resiliency: Added `atleon-resilience4j-circuitbreaker` and `atleon-resilience4j-ratelimiter` modules, providing `R4jCircuitBreaker` and `R4jThroughputLimiter` adapters backed by Resilience4j
 
 ### Fixes
-
 * [#622] Core: Propagate completion of finite throughput-limited sources even when the limits publisher remains active
 * [#630] Core: Make `AloFlux::groupByRoundRobin` assign elements in strict round-robin order without skipping back-pressured groups; create groups as elements arrive and complete the outer group sequence only when the source completes
 
