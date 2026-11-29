@@ -3,6 +3,7 @@ package io.atleon.kafka;
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 
 import java.time.Instant;
+import java.util.Map;
 
 /**
  * Criteria that describe offsets that may exist in a TopicPartition. All Criteria are "inclusive".
@@ -52,7 +53,7 @@ public abstract class OffsetCriteria {
      * {@link org.apache.kafka.clients.admin.Admin} API to support this criteria will be removed in
      * a future release, thus requiring removal of this method. Clients may elect to migrate to
      * usage of {@link ReactiveAdmin} to first reactively describe a consumer group in order to
-     * create {@link #raw(long)} criteria before using that criteria (e.g.) for reactive reception.
+     * use {@link OffsetRangeProvider#usingRawOffsetRanges(Map)}} for (e.g.) reactive reception.
      */
     @Deprecated
     public static OffsetCriteria consumerGroup(String groupId) {
@@ -70,7 +71,7 @@ public abstract class OffsetCriteria {
      * {@link org.apache.kafka.clients.admin.Admin} API to support this criteria will be removed in
      * a future release, thus requiring removal of this method. Clients may elect to migrate to
      * usage of {@link ReactiveAdmin} to first reactively describe a consumer group in order to
-     * create {@link #raw(long)} criteria before using that criteria (e.g.) for reactive reception.
+     * use {@link OffsetRangeProvider#usingRawOffsetRanges(Map)}} for (e.g.) reactive reception.
      */
     @Deprecated
     public static OffsetCriteria consumerGroup(String groupId, OffsetResetStrategy resetStrategy) {
