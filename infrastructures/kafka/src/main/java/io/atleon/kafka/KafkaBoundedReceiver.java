@@ -16,7 +16,9 @@ import java.util.function.Function;
  * - Get all Records produced in a given timespan
  * - Get all Records in a given "raw" offset range
  * - Get all Records starting/resuming from specific partition and offset
+ * @deprecated Use {@link KafkaReceiver#receiveAutoAckInRanges(Collection, OffsetRangeProvider)}
  */
+@Deprecated
 public class KafkaBoundedReceiver<K, V> {
 
     /**

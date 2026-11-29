@@ -47,7 +47,14 @@ public abstract class OffsetCriteria {
      * Points to the Record's offset which is "around" where the provided consumer group is
      * committed. If used as a min-criteria, points to the next record that the consumer group
      * would consume. If used as a max-criteria, points to the last record that the group consumed.
+     * @deprecated The underlying {@link org.apache.kafka.clients.consumer.Consumer} API does not
+     * support querying offsets for arbitrary consumer groups. The necessary dependence on the
+     * {@link org.apache.kafka.clients.admin.Admin} API to support this criteria will be removed in
+     * a future release, thus requiring removal of this method. Clients may elect to migrate to
+     * usage of {@link ReactiveAdmin} to first reactively describe a consumer group in order to
+     * create {@link #raw(long)} criteria before using that criteria (e.g.) for reactive reception.
      */
+    @Deprecated
     public static OffsetCriteria consumerGroup(String groupId) {
         return new ConsumerGroup(groupId, OffsetResetStrategy.NONE);
     }
@@ -58,7 +65,14 @@ public abstract class OffsetCriteria {
      * would consume. If used as a max-criteria, points to the last record that the group consumed.
      * If the group does not have a committed offset, then the provided {@link OffsetResetStrategy}
      * is used to determine where consumption <i>would</i> begin.
+     * @deprecated The underlying {@link org.apache.kafka.clients.consumer.Consumer} API does not
+     * support querying offsets for arbitrary consumer groups. The necessary dependence on the
+     * {@link org.apache.kafka.clients.admin.Admin} API to support this criteria will be removed in
+     * a future release, thus requiring removal of this method. Clients may elect to migrate to
+     * usage of {@link ReactiveAdmin} to first reactively describe a consumer group in order to
+     * create {@link #raw(long)} criteria before using that criteria (e.g.) for reactive reception.
      */
+    @Deprecated
     public static OffsetCriteria consumerGroup(String groupId, OffsetResetStrategy resetStrategy) {
         return new ConsumerGroup(groupId, resetStrategy);
     }
@@ -122,10 +136,12 @@ public abstract class OffsetCriteria {
             this.resetStrategy = resetStrategy;
         }
 
+        @Deprecated
         public String groupId() {
             return groupId;
         }
 
+        @Deprecated
         public OffsetResetStrategy resetStrategy() {
             return resetStrategy;
         }
