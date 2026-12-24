@@ -1,5 +1,6 @@
 package io.atleon.kafka;
 
+import org.apache.kafka.clients.consumer.CloseOptions;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerGroupMetadata;
 import org.apache.kafka.clients.consumer.ConsumerRebalanceListener;
@@ -8,11 +9,13 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.consumer.OffsetAndTimestamp;
 import org.apache.kafka.clients.consumer.OffsetCommitCallback;
+import org.apache.kafka.clients.consumer.SubscriptionPattern;
 import org.apache.kafka.common.Metric;
 import org.apache.kafka.common.MetricName;
 import org.apache.kafka.common.PartitionInfo;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.Uuid;
+import org.apache.kafka.common.metrics.KafkaMetric;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -121,14 +124,18 @@ class ConsumerMutexEnforcer {
         }
 
         @Override
-        public void unsubscribe() {
-            delegate.unsubscribe();
+        public void subscribe(SubscriptionPattern pattern, ConsumerRebalanceListener callback) {
+            delegate.subscribe(pattern, callback);
         }
 
         @Override
-        @Deprecated
-        public ConsumerRecords<K, V> poll(long timeout) {
-            return poll(Duration.ofMillis(timeout));
+        public void subscribe(SubscriptionPattern pattern) {
+            delegate.subscribe(pattern);
+        }
+
+        @Override
+        public void unsubscribe() {
+            delegate.unsubscribe();
         }
 
         @Override
@@ -172,6 +179,16 @@ class ConsumerMutexEnforcer {
         }
 
         @Override
+        public void registerMetricForSubscription(KafkaMetric metric) {
+            delegate.registerMetricForSubscription(metric);
+        }
+
+        @Override
+        public void unregisterMetricFromSubscription(KafkaMetric metric) {
+            delegate.unregisterMetricFromSubscription(metric);
+        }
+
+        @Override
         public void seek(TopicPartition partition, long offset) {
             delegate.seek(partition, offset);
         }
@@ -199,18 +216,6 @@ class ConsumerMutexEnforcer {
         @Override
         public long position(TopicPartition partition, Duration timeout) {
             return delegate.position(partition, timeout);
-        }
-
-        @Override
-        @Deprecated
-        public OffsetAndMetadata committed(TopicPartition partition) {
-            return delegate.committed(partition);
-        }
-
-        @Override
-        @Deprecated
-        public OffsetAndMetadata committed(TopicPartition partition, Duration timeout) {
-            return delegate.committed(partition, timeout);
         }
 
         @Override
@@ -325,8 +330,14 @@ class ConsumerMutexEnforcer {
         }
 
         @Override
+        @Deprecated
         public void close(Duration timeout) {
             delegate.close(timeout);
+        }
+
+        @Override
+        public void close(CloseOptions options) {
+            delegate.close(options);
         }
 
         @Override

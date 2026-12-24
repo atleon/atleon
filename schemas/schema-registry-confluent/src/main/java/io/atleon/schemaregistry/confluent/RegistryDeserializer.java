@@ -5,6 +5,7 @@ import io.atleon.schema.SchematicDeserializer;
 import io.atleon.util.Configurable;
 import io.confluent.kafka.schemaregistry.ParsedSchema;
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
+import io.confluent.kafka.serializers.schema.id.SchemaId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -69,7 +70,7 @@ public abstract class RegistryDeserializer<T, S> extends RegistrySerDe implement
 
     private static int extractSchemaId(ByteBuffer dataBuffer) {
         byte firstByte = dataBuffer.get();
-        if (firstByte != MAGIC_BYTE) {
+        if (firstByte != SchemaId.MAGIC_BYTE_V0) {
             throw new SerializationException("Unknown magic byte!");
         }
 

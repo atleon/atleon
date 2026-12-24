@@ -15,7 +15,7 @@ import java.net.URI;
 public class AtleonLocalStackContainer extends LocalStackContainer {
 
     public AtleonLocalStackContainer() {
-        super(DockerImageName.parse("localstack/localstack").withTag("0.14.5"));
+        super(DockerImageName.parse("localstack/localstack").withTag("4.14.0"));
         withServices(Service.SNS, Service.SQS);
     }
 
