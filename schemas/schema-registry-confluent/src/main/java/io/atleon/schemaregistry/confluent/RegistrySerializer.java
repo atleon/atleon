@@ -5,6 +5,7 @@ import io.atleon.schema.SchematicSerializer;
 import io.atleon.util.Configurable;
 import io.confluent.kafka.schemaregistry.ParsedSchema;
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
+import io.confluent.kafka.serializers.schema.id.SchemaId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -90,7 +91,7 @@ public abstract class RegistrySerializer<T, S> extends RegistrySerDe implements 
     protected S preSerialize(
             S schema, Function<ParsedSchema, String> toSubjectName, ByteArrayOutputStream outputStream) {
         RegisteredSchema registeredSchema = registerOrGet(schema, toSubjectName);
-        outputStream.write(MAGIC_BYTE);
+        outputStream.write(SchemaId.MAGIC_BYTE_V0);
         registeredSchema.writeIdTo(outputStream);
         return registeredSchema.extractTypedRawSchema((Class<? extends S>) schema.getClass());
     }
