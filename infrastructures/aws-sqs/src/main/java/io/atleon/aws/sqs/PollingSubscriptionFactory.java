@@ -11,6 +11,7 @@ import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
 import reactor.util.retry.Retry;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
+import software.amazon.awssdk.services.sqs.model.BatchResultErrorEntry;
 import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityBatchRequest;
 import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityBatchRequestEntry;
 import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityBatchResponse;
@@ -199,8 +200,9 @@ final class PollingSubscriptionFactory {
         }
 
         private void handleMessagesDeleted(DeleteMessageBatchResponse response, Collection<String> receiptHandles) {
-            if (response.hasFailed()) {
-                doError(new BatchRequestFailedException("DeleteMessage", response.failed()));
+            List<BatchResultErrorEntry> failed = response.failed();
+            if (!failed.isEmpty()) {
+                doError(new BatchRequestFailedException("DeleteMessage", failed));
             } else if (inFlightReceiptHandles.removeAll(receiptHandles)) {
                 maybeScheduleMessageReception();
             }
@@ -245,8 +247,9 @@ final class PollingSubscriptionFactory {
 
         private void handleMessageVisibilitiesChanged(
                 ChangeMessageVisibilityBatchResponse response, Collection<String> receiptHandlesNoLongerInFlight) {
-            if (response.hasFailed()) {
-                doError(new BatchRequestFailedException("ChangeMessageVisibility", response.failed()));
+            List<BatchResultErrorEntry> failed = response.failed();
+            if (!failed.isEmpty()) {
+                doError(new BatchRequestFailedException("ChangeMessageVisibility", failed));
             } else if (inFlightReceiptHandles.removeAll(receiptHandlesNoLongerInFlight)) {
                 maybeScheduleMessageReception();
             }
