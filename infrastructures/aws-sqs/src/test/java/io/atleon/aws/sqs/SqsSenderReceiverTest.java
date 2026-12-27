@@ -117,12 +117,46 @@ class SqsSenderReceiverTest extends LocalStackDependentTest {
     }
 
     @Test
+    public void messagesCanBeReceivedAfterDeleteBatchCompletes() {
+        Set<String> messageBodies = IntStream.range(0, 3)
+                .mapToObj(i -> UUID.randomUUID().toString())
+                .collect(Collectors.toSet());
+
+        Flux.fromIterable(messageBodies)
+                .map(SqsSenderReceiverTest::toSenderMessage)
+                .transform(messages -> sender.send(messages, queueUrl))
+                .then()
+                .block(Duration.ofSeconds(10));
+
+        SqsReceiverOptions receiverOptions = SqsReceiverOptions.newBuilder()
+                .clientProperties(createSqsClientProperties())
+                .maxInFlightPerSubscription(1)
+                .deleteBatchSize(1)
+                .build();
+
+        Set<String> receivedBodies = SqsReceiver.create(receiverOptions)
+                .receiveManual(queueUrl)
+                .doOnNext(SqsReceiverMessage::delete)
+                .map(SqsReceiverMessage::body)
+                .take(messageBodies.size())
+                .collect(Collectors.toSet())
+                .block(Duration.ofSeconds(10));
+
+        assertEquals(messageBodies, receivedBodies);
+    }
+
+    @Test
     public void messagesThatHaveVisibilityResetAreReceivedAgain() {
         String messageBody = UUID.randomUUID().toString();
 
         sender.send(toSenderMessage(messageBody), queueUrl).block();
 
-        List<String> messages = SqsReceiver.create(newReceiverOptions())
+        SqsReceiverOptions receiverOptions = SqsReceiverOptions.newBuilder()
+                .clientProperties(createSqsClientProperties())
+                .maxInFlightPerSubscription(1)
+                .build();
+
+        List<String> messages = SqsReceiver.create(receiverOptions)
                 .receiveManual(queueUrl)
                 .index((index, receivedMessage) -> {
                     if (index == 0) {
@@ -133,7 +167,7 @@ class SqsSenderReceiverTest extends LocalStackDependentTest {
                 .map(SqsReceiverMessage::body)
                 .take(2)
                 .collectList()
-                .block();
+                .block(Duration.ofSeconds(10));
 
         assertEquals(2, messages.size());
         assertEquals(messageBody, messages.get(0));
