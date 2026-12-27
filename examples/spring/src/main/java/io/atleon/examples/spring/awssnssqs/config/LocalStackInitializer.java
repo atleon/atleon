@@ -2,8 +2,10 @@ package io.atleon.examples.spring.awssnssqs.config;
 
 import io.atleon.aws.testcontainers.AtleonLocalStackContainer;
 import io.atleon.aws.util.AwsConfig;
+import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 
@@ -20,6 +22,7 @@ public class LocalStackInitializer implements EnvironmentPostProcessor {
         Set<String> activeProfiles = Stream.of(environment.getActiveProfiles()).collect(Collectors.toSet());
         if (activeProfiles.contains("aws") && !activeProfiles.contains("integrationTest")) {
             AtleonLocalStackContainer container = AtleonLocalStackContainer.createAndStart();
+            application.addListeners((ApplicationListener<ContextClosedEvent>) __ -> container.close());
             environment
                     .getPropertySources()
                     .addFirst(new MapPropertySource("local-stack", createProperties(container)));

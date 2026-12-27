@@ -4,7 +4,7 @@ import io.atleon.core.Alo;
 import io.atleon.kafka.AloKafkaReceiver;
 import io.atleon.kafka.AloKafkaSender;
 import io.atleon.kafka.KafkaConfigSource;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import io.opentracing.mock.MockSpan;
 import io.opentracing.mock.MockTracer;
 import io.opentracing.util.GlobalTracer;
@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
  */
 public class KafkaOpentracing {
 
-    private static final String BOOTSTRAP_SERVERS = EmbeddedKafka.startAndGetBootstrapServersConnect();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     private static final String TOPIC_1 = "TOPIC_1";
 
@@ -37,14 +37,14 @@ public class KafkaOpentracing {
     public static void main(String[] args) {
         // Step 1) Create Kafka Config for Producer that backs Sender
         KafkaConfigSource kafkaSenderConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaOpentracing.class.getSimpleName())
                 .with(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
                 .with(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
 
         // Step 2) Create Kafka Config for Consumer that backs Receiver
         KafkaConfigSource kafkaReceiverConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaOpentracing.class.getSimpleName())
                 .with(ConsumerConfig.GROUP_ID_CONFIG, KafkaOpentracing.class.getSimpleName())
                 .with(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
@@ -105,7 +105,8 @@ public class KafkaOpentracing {
             }
         }
 
-        System.exit(0);
+        sender.close();
+        KAFKA_NODE.stop();
     }
 
     private static String extractParentage(MockSpan mockSpan) {

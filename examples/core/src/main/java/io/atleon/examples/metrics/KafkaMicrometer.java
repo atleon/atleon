@@ -4,7 +4,7 @@ import io.atleon.core.Alo;
 import io.atleon.kafka.AloKafkaReceiver;
 import io.atleon.kafka.AloKafkaSender;
 import io.atleon.kafka.KafkaConfigSource;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import io.atleon.micrometer.AloKafkaMetricsReporter;
 import io.atleon.micrometer.AloMicrometer;
 import io.micrometer.core.instrument.Measurement;
@@ -17,6 +17,8 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import reactor.core.Disposable;
+import reactor.core.Disposables;
 import reactor.core.publisher.Flux;
 
 import java.util.Comparator;
@@ -32,7 +34,7 @@ import java.util.stream.Collectors;
  */
 public class KafkaMicrometer {
 
-    private static final String BOOTSTRAP_SERVERS = EmbeddedKafka.startAndGetBootstrapServersConnect();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     private static final String TOPIC_1 = "TOPIC_1";
 
@@ -42,7 +44,7 @@ public class KafkaMicrometer {
         // Step 1) Create Kafka Config for Producer that backs Sender. Note we are adding a
         // Micrometer Metrics Reporter such that Kafka metrics are sent to Micrometer
         KafkaConfigSource kafkaSenderConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaMicrometer.class.getSimpleName())
                 .with(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
                 .with(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
@@ -51,7 +53,7 @@ public class KafkaMicrometer {
         // Step 2) Create Kafka Config for Consumer that backs Receiver. Note we are adding a
         // Micrometer Metrics Reporter such that Kafka metrics are sent to Micrometer
         KafkaConfigSource kafkaReceiverConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaMicrometer.class.getSimpleName())
                 .with(ConsumerConfig.GROUP_ID_CONFIG, KafkaMicrometer.class.getSimpleName())
                 .with(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
@@ -65,20 +67,19 @@ public class KafkaMicrometer {
         Metrics.addRegistry(meterRegistry);
 
         // Step 5) Produce values to the topic we'll process
-        AloKafkaSender.<String, String>create(kafkaSenderConfig)
-                .sendValues(Flux.just("test"), TOPIC_1, Function.identity())
-                .subscribe();
+        AloKafkaSender<String, String> sender = AloKafkaSender.create(kafkaSenderConfig);
+        sender.sendValues(Flux.just("test"), TOPIC_1, Function.identity()).subscribe();
 
         // Step 6) Apply stream processing to the Kafka topic we produced records to
+        Disposable.Swap processing = Disposables.swap();
         AloKafkaReceiver.<Object, String>create(kafkaReceiverConfig)
                 .receiveAloValues(TOPIC_1)
                 .map(String::toUpperCase)
-                .transform(AloKafkaSender.<String, String>create(kafkaSenderConfig)
-                        .sendAloValues(TOPIC_2, Function.identity()))
+                .transform(sender.sendAloValues(TOPIC_2, Function.identity()))
                 .tap(AloMicrometer.metrics("atleon.kafka.micrometer.sent"))
                 .consumeAloAndGet(Alo::acknowledge)
                 .publish()
-                .autoConnect(0)
+                .autoConnect(0, processing::update)
                 .take(1)
                 .collectList()
                 .doOnNext(processedSenderResults ->
@@ -107,7 +108,9 @@ public class KafkaMicrometer {
                     .forEach(measurement -> System.out.println("Meter Measurement: " + measurement.toString()));
         }
 
-        System.exit(0);
+        processing.dispose();
+        sender.close();
+        KAFKA_NODE.stop();
     }
 
     private static boolean doesMeterHaveInterestingId(Meter meter) {

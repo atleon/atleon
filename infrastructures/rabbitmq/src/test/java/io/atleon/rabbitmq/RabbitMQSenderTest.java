@@ -5,9 +5,9 @@ import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.GetResponse;
 import com.rabbitmq.client.ShutdownSignalException;
-import io.atleon.amqp.embedded.EmbeddedAmqp;
-import io.atleon.amqp.embedded.EmbeddedAmqpConfig;
+import io.atleon.amqp.embedded.EmbeddedAmqpNode;
 import io.atleon.util.IOFunction;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -17,6 +17,7 @@ import reactor.core.publisher.Mono;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -34,7 +35,8 @@ import static org.mockito.Mockito.when;
 
 class RabbitMQSenderTest {
 
-    private static final EmbeddedAmqpConfig EMBEDDED_AMQP_CONFIG = EmbeddedAmqp.start();
+    @AutoClose("stop")
+    private static final EmbeddedAmqpNode AMQP_NODE = EmbeddedAmqpNode.start();
 
     private final String exchange = RabbitMQSenderTest.class.getSimpleName() + UUID.randomUUID();
 
@@ -69,7 +71,7 @@ class RabbitMQSenderTest {
                 .build();
 
         RabbitMQSenderOptions senderOptions = RabbitMQSenderOptions.newBuilder()
-                .connectionProperties(EMBEDDED_AMQP_CONFIG.asMap())
+                .connectionProperties(AMQP_NODE.rabbitMQConnectionProperties())
                 .build();
 
         executeOnSender(senderOptions, it -> it.send(senderMessage).block());
@@ -90,7 +92,7 @@ class RabbitMQSenderTest {
                 .build();
 
         RabbitMQSenderOptions senderOptions = RabbitMQSenderOptions.newBuilder()
-                .connectionProperties(EMBEDDED_AMQP_CONFIG.asMap())
+                .connectionProperties(AMQP_NODE.rabbitMQConnectionProperties())
                 .build();
 
         Executable send = () ->
@@ -156,7 +158,8 @@ class RabbitMQSenderTest {
     }
 
     private static Connection newConnection() throws IOException {
-        return ConfigurableConnectionSupplier.load(EMBEDDED_AMQP_CONFIG.asMap(), ConfiguratorConnectionSupplier::new)
+        Map<String, Object> connectionProperties = AMQP_NODE.rabbitMQConnectionProperties();
+        return ConfigurableConnectionSupplier.load(connectionProperties, ConfiguratorConnectionSupplier::new)
                 .getConnection();
     }
 }

@@ -61,7 +61,7 @@ public class SqsLowLevel {
         System.in.read();
         production.dispose();
         processing.dispose();
-        System.exit(0);
+        CONTAINER.close();
     }
 
     private static String createQueueAndGetUrl(String name) {

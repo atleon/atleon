@@ -12,6 +12,12 @@
     <name>${project.groupId}:${project.artifactId}</name>
 
     <dependencies>
+        <!-- Project Compile Dependencies -->
+        <dependency>
+            <groupId>io.atleon</groupId>
+            <artifactId>atleon-util</artifactId>
+        </dependency>
+
         <!-- Third Party Compile Dependencies -->
         <dependency>
             <groupId>org.apache.kafka</groupId>
@@ -41,14 +47,18 @@
             <artifactId>kafka-clients</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+        </dependency>
+
+        <!-- Third Party Provided Dependencies -->
+        <dependency>
             <groupId>org.apache.kafka</groupId>
             <artifactId>kafka-server</artifactId>
             <scope>provided</scope>
         </dependency>
 
         <!-- Third Party Runtime Dependencies -->
-        <!-- log4j:log4j is excluded from above due to ban-hammer -->
-        <!-- Include this dependency such that logging works      -->
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>log4j-over-slf4j</artifactId>

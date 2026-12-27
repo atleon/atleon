@@ -3,9 +3,9 @@ package io.atleon.rabbitmq;
 import com.rabbitmq.client.BuiltinExchangeType;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
-import io.atleon.amqp.embedded.EmbeddedAmqp;
-import io.atleon.amqp.embedded.EmbeddedAmqpConfig;
+import io.atleon.amqp.embedded.EmbeddedAmqpNode;
 import io.atleon.util.IOFunction;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
@@ -22,7 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class RabbitMQReceiverTest {
 
-    private static final EmbeddedAmqpConfig EMBEDDED_AMQP_CONFIG = EmbeddedAmqp.start();
+    @AutoClose("stop")
+    private static final EmbeddedAmqpNode AMQP_NODE = EmbeddedAmqpNode.start();
 
     private final String exchange = RabbitMQReceiverTest.class.getSimpleName() + UUID.randomUUID();
 
@@ -65,7 +66,7 @@ class RabbitMQReceiverTest {
         sendMessages(message1, message2);
 
         RabbitMQReceiverOptions options = RabbitMQReceiverOptions.newBuilder()
-                .connectionProperties(EMBEDDED_AMQP_CONFIG.asMap())
+                .connectionProperties(AMQP_NODE.rabbitMQConnectionProperties())
                 .build();
 
         RabbitMQReceiver.create(options)
@@ -100,7 +101,7 @@ class RabbitMQReceiverTest {
         sendMessages(message1);
 
         RabbitMQReceiverOptions options = RabbitMQReceiverOptions.newBuilder()
-                .connectionProperties(EMBEDDED_AMQP_CONFIG.asMap())
+                .connectionProperties(AMQP_NODE.rabbitMQConnectionProperties())
                 .build();
 
         RabbitMQReceiver.create(options)
@@ -135,7 +136,7 @@ class RabbitMQReceiverTest {
         sendMessages(message1);
 
         RabbitMQReceiverOptions options = RabbitMQReceiverOptions.newBuilder()
-                .connectionProperties(EMBEDDED_AMQP_CONFIG.asMap())
+                .connectionProperties(AMQP_NODE.rabbitMQConnectionProperties())
                 .build();
 
         RabbitMQReceiver.create(options)
@@ -153,7 +154,7 @@ class RabbitMQReceiverTest {
     @SafeVarargs
     private static void sendMessages(RabbitMQSenderMessage<Object>... messages) {
         RabbitMQSenderOptions options = RabbitMQSenderOptions.newBuilder()
-                .connectionProperties(EMBEDDED_AMQP_CONFIG.asMap())
+                .connectionProperties(AMQP_NODE.rabbitMQConnectionProperties())
                 .build();
         RabbitMQSender sender = RabbitMQSender.create(options);
         try {
@@ -165,7 +166,7 @@ class RabbitMQReceiverTest {
 
     private static <T> T executeOnChannel(IOFunction<Channel, T> function) throws IOException {
         ConfiguratorConnectionSupplier connectionSupplier = new ConfiguratorConnectionSupplier();
-        connectionSupplier.configure(EMBEDDED_AMQP_CONFIG.asMap());
+        connectionSupplier.configure(AMQP_NODE.rabbitMQConnectionProperties());
         try (Connection connection = connectionSupplier.getConnection()) {
             return function.apply(connection.createChannel());
         }

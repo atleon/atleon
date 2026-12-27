@@ -1,7 +1,6 @@
 package io.atleon.kafka;
 
-import io.atleon.kafka.embedded.EmbeddedKafka;
-import org.apache.kafka.clients.admin.NewTopic;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
@@ -13,7 +12,7 @@ import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.LongDeserializer;
 import org.apache.kafka.common.serialization.LongSerializer;
 import org.apache.kafka.common.serialization.Serializer;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -24,7 +23,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
@@ -35,16 +33,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class KafkaBoundedReceiverTest {
 
-    private static final String BOOTSTRAP_CONNECT = EmbeddedKafka.startAndGetBootstrapServersConnect(10092);
+    @AutoClose("stop")
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start(it -> it.numPartitions(2));
 
-    private final String topic = KafkaBoundedReceiverTest.class.getSimpleName() + UUID.randomUUID();
+    private final String topic = KAFKA_NODE.createRandomTopicNow(KafkaBoundedReceiverTest.class.getSimpleName());
 
     private final String groupId = KafkaBoundedReceiverTest.class.getSimpleName();
-
-    @BeforeEach
-    public void setup() {
-        TestKafkaSetup.createTopics(BOOTSTRAP_CONNECT, new NewTopic(topic, 2, (short) 1));
-    }
 
     @Test
     public void allDataCurrentlyOnATopicCanBeConsumed() {
@@ -297,7 +291,7 @@ class KafkaBoundedReceiverTest {
     private KafkaConfigSource newBaseConfigSource() {
         return KafkaConfigSource.useClientIdAsName()
                 .withClientId(KafkaBoundedReceiverTest.class.getSimpleName())
-                .withBootstrapServers(BOOTSTRAP_CONNECT);
+                .withBootstrapServers(KAFKA_NODE.bootstrapServersConnect());
     }
 
     private <T, C extends Collection<T>> C produceRecordsFromValues(

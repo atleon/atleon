@@ -4,11 +4,12 @@ import io.atleon.core.Alo;
 import io.atleon.kafka.AloKafkaReceiver;
 import io.atleon.kafka.AloKafkaSender;
 import io.atleon.kafka.KafkaConfigSource;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.LongDeserializer;
 import org.apache.kafka.common.serialization.LongSerializer;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,6 +17,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.support.TestPropertySourceUtils;
@@ -32,9 +34,11 @@ import static org.mockito.Mockito.verify;
 @SpringBootTest
 @ContextConfiguration(initializers = IntegrationTest.Initializer.class)
 @ActiveProfiles("integrationTest")
+@DirtiesContext
 public class IntegrationTest {
 
-    private static final String BOOTSTRAP_SERVERS = EmbeddedKafka.startAndGetBootstrapServersConnect();
+    @AutoClose("stop")
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     private static final String INPUT_TOPIC = "example-kafka-input-topic";
 
@@ -81,7 +85,7 @@ public class IntegrationTest {
     private static KafkaConfigSource baseKafkaConfigSource() {
         return KafkaConfigSource.useClientIdAsName()
                 .withClientId("integration-test")
-                .withBootstrapServers(BOOTSTRAP_SERVERS);
+                .withBootstrapServers(KAFKA_NODE.bootstrapServersConnect());
     }
 
     public static final class Initializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
@@ -90,7 +94,7 @@ public class IntegrationTest {
         public void initialize(ConfigurableApplicationContext applicationContext) {
             TestPropertySourceUtils.addInlinedPropertiesToEnvironment(
                     applicationContext,
-                    "vars.kafka.bootstrap.servers=" + BOOTSTRAP_SERVERS,
+                    "vars.kafka.bootstrap.servers=" + KAFKA_NODE.bootstrapServersConnect(),
                     "stream.kafka.input.topic=" + INPUT_TOPIC,
                     "stream.kafka.output.topic=" + OUTPUT_TOPIC);
         }

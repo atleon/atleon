@@ -45,6 +45,7 @@ public class SqsPart1 {
         awaitTerminationByUser();
         production.dispose();
         processing.dispose();
+        CONTAINER.close();
     }
 
     private static String createQueueAndGetUrl(String name) {

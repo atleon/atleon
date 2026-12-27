@@ -1,7 +1,8 @@
 package io.atleon.kafka;
 
 import io.atleon.core.Alo;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -15,21 +16,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class EmbeddedRecordTest {
 
-    private static final String BOOTSTRAP_CONNECT = EmbeddedKafka.startAndGetBootstrapServersConnect(10092);
+    @AutoClose("stop")
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     private static final KafkaConfigSource KAFKA_CONFIG_SOURCE =
-            TestKafkaConfigSourceFactory.createSource(BOOTSTRAP_CONNECT);
+            TestKafkaConfigSourceFactory.createSource(KAFKA_NODE.bootstrapServersConnect());
 
-    private static final String TOPIC = EmbeddedRecordTest.class.getSimpleName();
+    private final String TOPIC = KAFKA_NODE.createRandomTopicNow(EmbeddedRecordTest.class.getSimpleName());
+
+    @AutoClose
+    private final AloKafkaSender<String, String> sender = AloKafkaSender.create(KAFKA_CONFIG_SOURCE);
 
     @Test
-    public void consumedRecordsMatchSent() {
+    public void receiveAloValues_givenSentRecord_expectsMatchingValue() {
         String value = UUID.randomUUID().toString();
 
-        AloKafkaSender.<String, String>create(KAFKA_CONFIG_SOURCE)
-                .sendValues(Mono.just(value), TOPIC, Function.identity())
-                .then()
-                .block();
+        sender.sendValues(Mono.just(value), TOPIC, Function.identity()).then().block();
 
         AloKafkaReceiver.<Object, String>create(KAFKA_CONFIG_SOURCE)
                 .receiveAloValues(Collections.singletonList(TOPIC))

@@ -16,6 +16,12 @@
     </properties>
 
     <dependencies>
+        <!-- Project Compile Dependencies -->
+        <dependency>
+            <groupId>io.atleon</groupId>
+            <artifactId>atleon-util</artifactId>
+        </dependency>
+
         <!-- Third Party Compile Dependencies -->
         <dependency>
             <groupId>org.apache.qpid</groupId>
@@ -23,8 +29,19 @@
             <version>${qpid.version}</version>
         </dependency>
         <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
+        </dependency>
+
+        <!-- Third Party Provided Dependencies -->
+        <dependency>
+            <groupId>com.rabbitmq</groupId>
+            <artifactId>amqp-client</artifactId>
+            <scope>provided</scope>
         </dependency>
 
         <!-- Third Party Runtime Dependencies -->

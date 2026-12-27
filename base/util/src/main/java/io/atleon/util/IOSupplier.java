@@ -6,6 +6,7 @@ import java.util.concurrent.Callable;
 /**
  * Analog of {@link java.util.function.Supplier}, but (potentially) throws {@link IOException}.
  */
+@FunctionalInterface
 public interface IOSupplier<T> {
 
     /**
