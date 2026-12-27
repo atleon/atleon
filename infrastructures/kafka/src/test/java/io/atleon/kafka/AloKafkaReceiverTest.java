@@ -2,12 +2,11 @@ package io.atleon.kafka;
 
 import io.atleon.core.Alo;
 import io.atleon.core.AloFlux;
-import io.atleon.kafka.embedded.EmbeddedKafka;
-import org.apache.kafka.clients.admin.NewTopic;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
@@ -15,25 +14,24 @@ import reactor.test.StepVerifier;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.UUID;
 
 class AloKafkaReceiverTest {
 
-    private static final String BOOTSTRAP_CONNECT = EmbeddedKafka.startAndGetBootstrapServersConnect(10092);
+    @AutoClose("stop")
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start(it -> it.numPartitions(2));
 
-    private final String topic = AloKafkaReceiverTest.class.getSimpleName() + UUID.randomUUID();
+    private static final KafkaConfigSource KAFKA_CONFIG_SOURCE =
+            TestKafkaConfigSourceFactory.createSource(KAFKA_NODE.bootstrapServersConnect());
 
-    @BeforeEach
-    public void setup() {
-        TestKafkaSetup.createTopics(BOOTSTRAP_CONNECT, new NewTopic(topic, 2, (short) 1));
-    }
+    private final String topic = KAFKA_NODE.createRandomTopicNow(AloKafkaReceiverTest.class.getSimpleName());
+
+    @AutoClose
+    private final AloKafkaSender<Object, Object> sender = AloKafkaSender.create(KAFKA_CONFIG_SOURCE);
 
     @Test
-    public void receiveAloRecords_givenMultipleSubscriptionAttempts_expectsEnforcementOfMutualExclusion() {
-        KafkaConfigSource configSource = TestKafkaConfigSourceFactory.createSource(BOOTSTRAP_CONNECT);
-
+    void receiveAloRecords_givenMultipleSubscriptionAttempts_expectsEnforcementOfMutualExclusion() {
         AloFlux<ConsumerRecord<Object, Object>> aloFlux =
-                AloKafkaReceiver.create(configSource).receiveAloRecords(Collections.singletonList(topic));
+                AloKafkaReceiver.create(KAFKA_CONFIG_SOURCE).receiveAloRecords(Collections.singletonList(topic));
 
         StepVerifier.create(aloFlux)
                 .expectSubscription()
@@ -45,11 +43,7 @@ class AloKafkaReceiverTest {
     }
 
     @Test
-    public void receivePrioritizedAloRecords_givenBackupOfLowPriorityRecords_expectsReceptionOfHighPriorityRecords() {
-        KafkaConfigSource configSource = TestKafkaConfigSourceFactory.createSource(BOOTSTRAP_CONNECT);
-
-        AloKafkaSender<Object, Object> sender = AloKafkaSender.create(configSource);
-
+    void receivePrioritizedAloRecords_givenBackupOfLowPriorityRecords_expectsReceptionOfHighPriorityRecords() {
         Flux.range(0, 10_000)
                 .map(it -> new ProducerRecord<Object, Object>(topic, 1, it.toString(), it.toString()))
                 .transform(sender::sendRecords)
@@ -58,7 +52,7 @@ class AloKafkaReceiverTest {
 
         ProducerRecord<Object, Object> priorityRecord = new ProducerRecord<>(topic, 0, "DATA", "DATA");
 
-        AloKafkaReceiver.create(configSource)
+        AloKafkaReceiver.create(KAFKA_CONFIG_SOURCE)
                 .receivePrioritizedAloRecords(topic, TopicPartition::partition)
                 .map(ConsumerRecord::value)
                 .consumeAloAndGet(Alo::acknowledge)

@@ -1,9 +1,9 @@
 package io.atleon.rabbitmq;
 
 import com.rabbitmq.client.Connection;
-import io.atleon.amqp.embedded.EmbeddedAmqp;
-import io.atleon.amqp.embedded.EmbeddedAmqpConfig;
+import io.atleon.amqp.embedded.EmbeddedAmqpNode;
 import io.atleon.core.Alo;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
@@ -15,10 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class EmbeddedMessageTest {
 
-    private static final EmbeddedAmqpConfig EMBEDDED_AMQP_CONFIG = EmbeddedAmqp.start();
+    @AutoClose("stop")
+    private static final EmbeddedAmqpNode AMQP_NODE = EmbeddedAmqpNode.start();
 
     private static final RabbitMQConfigSource RABBIT_MQ_CONFIG_SOURCE =
-            TestRabbitMQSourceFactory.createStringSource(EMBEDDED_AMQP_CONFIG);
+            TestRabbitMQConfigSourceFactory.createStringSource(AMQP_NODE.rabbitMQConnectionProperties());
 
     private final String queue = EmbeddedMessageTest.class.getSimpleName() + UUID.randomUUID();
 

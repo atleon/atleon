@@ -9,6 +9,7 @@ import io.atleon.aws.sns.StringBodySerializer;
 import io.atleon.aws.testcontainers.AtleonLocalStackContainer;
 import io.atleon.aws.util.AwsConfig;
 import io.atleon.aws.util.SdkConfig;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,6 +17,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.support.TestPropertySourceUtils;
@@ -30,8 +32,10 @@ import static org.mockito.Mockito.verify;
 @SpringBootTest
 @ContextConfiguration(initializers = IntegrationTest.Initializer.class)
 @ActiveProfiles("integrationTest")
+@DirtiesContext
 public class IntegrationTest {
 
+    @AutoClose
     private static final AtleonLocalStackContainer CONTAINER = AtleonLocalStackContainer.createAndStart();
 
     private static final String SNS_INPUT_TOPIC_NAME = "example-sns-input-topic";

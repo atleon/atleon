@@ -1,12 +1,11 @@
 package io.atleon.examples.infrastructuralinteroperability;
 
-import io.atleon.amqp.embedded.EmbeddedAmqp;
-import io.atleon.amqp.embedded.EmbeddedAmqpConfig;
+import io.atleon.amqp.embedded.EmbeddedAmqpNode;
 import io.atleon.core.Alo;
 import io.atleon.kafka.AloKafkaReceiver;
 import io.atleon.kafka.AloKafkaSender;
 import io.atleon.kafka.KafkaConfigSource;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import io.atleon.rabbitmq.AloRabbitMQReceiver;
 import io.atleon.rabbitmq.AloRabbitMQSender;
 import io.atleon.rabbitmq.DefaultRabbitMQMessageCreator;
@@ -29,9 +28,9 @@ import java.util.function.Function;
  */
 public class KafkaToRabbitMQ {
 
-    private static final String BOOTSTRAP_SERVERS = EmbeddedKafka.startAndGetBootstrapServersConnect();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
-    private static final EmbeddedAmqpConfig EMBEDDED_AMQP_CONFIG = EmbeddedAmqp.start();
+    private static final EmbeddedAmqpNode AMQP_NODE = EmbeddedAmqpNode.start();
 
     private static final String TOPIC = "TOPIC";
 
@@ -40,7 +39,7 @@ public class KafkaToRabbitMQ {
     public static void main(String[] args) throws Exception {
         // Step 1) Create Kafka Config for Producer that backs Sender
         KafkaConfigSource kafkaSenderConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaToRabbitMQ.class.getSimpleName())
                 .with(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
                 .with(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
@@ -58,7 +57,7 @@ public class KafkaToRabbitMQ {
         // Offset Reset of 'earliest' to ensure we receive Records produced before subscribing
         // with our new consumer group
         KafkaConfigSource kafkaReceiverConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaToRabbitMQ.class.getSimpleName())
                 .with(ConsumerConfig.GROUP_ID_CONFIG, KafkaToRabbitMQ.class.getSimpleName())
                 .with(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
@@ -67,11 +66,7 @@ public class KafkaToRabbitMQ {
 
         // Step 4) Create a RabbitMQ Config that we'll use for Publishing and Subscribing
         RabbitMQConfigSource rabbitMQConfig = RabbitMQConfigSource.named(KafkaToRabbitMQ.class.getSimpleName())
-                .withHost(EMBEDDED_AMQP_CONFIG.getHost())
-                .withPort(EMBEDDED_AMQP_CONFIG.getPort())
-                .withVirtualHost(EMBEDDED_AMQP_CONFIG.getVirtualHost())
-                .withUsername(EMBEDDED_AMQP_CONFIG.getUsername())
-                .withPassword(EMBEDDED_AMQP_CONFIG.getPassword())
+                .withAll(AMQP_NODE.rabbitMQConnectionProperties())
                 .with(AloRabbitMQSender.BODY_SERIALIZER_CONFIG, StringBodySerializer.class.getName())
                 .with(AloRabbitMQReceiver.BODY_DESERIALIZER_CONFIG, StringBodyDeserializer.class.getName());
 
@@ -104,6 +99,7 @@ public class KafkaToRabbitMQ {
                 .doOnNext(downstreamResults -> System.out.println("Downstream results: " + downstreamResults))
                 .block();
 
-        System.exit(0);
+        KAFKA_NODE.stop();
+        AMQP_NODE.stop();
     }
 }

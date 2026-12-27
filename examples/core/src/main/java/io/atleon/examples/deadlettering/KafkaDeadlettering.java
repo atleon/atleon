@@ -5,7 +5,7 @@ import io.atleon.core.ErrorDelegator;
 import io.atleon.kafka.AloKafkaReceiver;
 import io.atleon.kafka.AloKafkaSender;
 import io.atleon.kafka.KafkaConfigSource;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import org.apache.kafka.clients.CommonClientConfigs;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -16,7 +16,7 @@ import reactor.core.publisher.Flux;
 
 public class KafkaDeadlettering {
 
-    private static final String BOOTSTRAP_SERVERS = EmbeddedKafka.startAndGetBootstrapServersConnect();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     private static final String MAIN_TOPIC = "MAIN";
 
@@ -25,7 +25,7 @@ public class KafkaDeadlettering {
     public static void main(String[] args) {
         // Step 1) Create Kafka Config for Producer that backs Sender
         KafkaConfigSource kafkaSenderConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaDeadlettering.class.getSimpleName())
                 .with(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
                 .with(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
@@ -34,7 +34,7 @@ public class KafkaDeadlettering {
         // Offset Reset of 'earliest' to ensure we receive Records produced before subscribing with
         // our new consumer group
         KafkaConfigSource kafkaReceiverConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaDeadlettering.class.getSimpleName())
                 .with(ConsumerConfig.GROUP_ID_CONFIG, KafkaDeadlettering.class.getSimpleName())
                 .with(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
@@ -84,6 +84,7 @@ public class KafkaDeadlettering {
                 .doOnNext(deadletteredValues -> System.out.println("deadletteredValues: " + deadletteredValues))
                 .block();
 
-        System.exit(0);
+        sender.close();
+        KAFKA_NODE.stop();
     }
 }

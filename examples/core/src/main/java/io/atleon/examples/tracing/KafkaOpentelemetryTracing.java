@@ -4,7 +4,7 @@ import io.atleon.core.Alo;
 import io.atleon.kafka.AloKafkaReceiver;
 import io.atleon.kafka.AloKafkaSender;
 import io.atleon.kafka.KafkaConfigSource;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
  */
 public class KafkaOpentelemetryTracing {
 
-    private static final String BOOTSTRAP_SERVERS = EmbeddedKafka.startAndGetBootstrapServersConnect();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     private static final String TOPIC_1 = "TOPIC_1";
 
@@ -40,14 +40,14 @@ public class KafkaOpentelemetryTracing {
     public static void main(String[] args) {
         // Step 1) Create Kafka Config for Producer that backs Sender
         KafkaConfigSource kafkaSenderConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaOpentelemetryTracing.class.getSimpleName())
                 .with(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
                 .with(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
 
         // Step 2) Create Kafka Config for Consumer that backs Receiver
         KafkaConfigSource kafkaReceiverConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaOpentelemetryTracing.class.getSimpleName())
                 .with(ConsumerConfig.GROUP_ID_CONFIG, KafkaOpentelemetryTracing.class.getSimpleName())
                 .with(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
@@ -112,7 +112,8 @@ public class KafkaOpentelemetryTracing {
             }
         }
 
-        System.exit(0);
+        sender.close();
+        KAFKA_NODE.stop();
     }
 
     private static String extractParentage(SpanData spanData) {

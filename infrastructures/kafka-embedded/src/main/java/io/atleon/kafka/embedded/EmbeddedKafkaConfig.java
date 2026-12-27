@@ -1,13 +1,17 @@
 package io.atleon.kafka.embedded;
 
+import org.apache.kafka.common.config.AbstractConfig;
+
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import kafka.server.KafkaConfig;
-
+/**
+ * @deprecated Use {@link EmbeddedKafkaNode}
+ */
+@Deprecated
 public class EmbeddedKafkaConfig {
 
     private final Map<String, ?> kafkaConfigValues;
@@ -16,7 +20,7 @@ public class EmbeddedKafkaConfig {
         this.kafkaConfigValues = kafkaConfigValues;
     }
 
-    static EmbeddedKafkaConfig fromKafkaConfig(KafkaConfig kafkaConfig) {
+    static EmbeddedKafkaConfig fromKafkaConfig(AbstractConfig kafkaConfig) {
         return new EmbeddedKafkaConfig(kafkaConfig.values());
     }
 

@@ -3,6 +3,10 @@ package io.atleon.amqp.embedded;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * @deprecated Use {@link EmbeddedAmqpNode}
+ */
+@Deprecated
 public final class EmbeddedAmqpConfig {
 
     private final String host;

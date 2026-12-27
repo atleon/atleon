@@ -4,12 +4,13 @@ import io.atleon.core.DefaultAloSenderResultSubscriber;
 import io.atleon.kafka.AloKafkaReceiver;
 import io.atleon.kafka.AloKafkaSender;
 import io.atleon.kafka.KafkaConfigSource;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import org.apache.kafka.clients.CommonClientConfigs;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
@@ -36,7 +37,7 @@ import java.util.function.Function;
  */
 public class KafkaErrorHandling {
 
-    private static final String BOOTSTRAP_SERVERS = EmbeddedKafka.startAndGetBootstrapServersConnect();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     private static final String TOPIC_1 = "TOPIC_1";
 
@@ -45,7 +46,7 @@ public class KafkaErrorHandling {
     public static void main(String[] args) throws Exception {
         // Step 1) Create Kafka Config for Producer that backs Sender
         KafkaConfigSource kafkaSenderConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaErrorHandling.class.getSimpleName())
                 .with(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
                 .with(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
@@ -53,14 +54,14 @@ public class KafkaErrorHandling {
         // Step 2) Create "faulty" Kafka Config where the second value we try to process will throw
         // an Exception at serialization time
         KafkaConfigSource faultyKafkaSenderConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaErrorHandling.class.getSimpleName())
                 .with(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
                 .with(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, SecondTimeFailingSerializer.class.getName());
 
         // Step 3) Create Kafka Config for Consumer that backs Receiver
         KafkaConfigSource kafkaReceiverConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaErrorHandling.class.getSimpleName())
                 .with(ConsumerConfig.GROUP_ID_CONFIG, KafkaErrorHandling.class.getSimpleName())
                 .with(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
@@ -78,7 +79,7 @@ public class KafkaErrorHandling {
         CountDownLatch latch = new CountDownLatch(1);
         List<String> successfullyProcessed = new CopyOnWriteArrayList<>();
         AloKafkaSender<String, String> faultySender = AloKafkaSender.create(faultyKafkaSenderConfig);
-        AloKafkaReceiver.<Object, String>create(kafkaReceiverConfig)
+        Disposable processing = AloKafkaReceiver.<Object, String>create(kafkaReceiverConfig)
                 .receiveAloValues(TOPIC_1)
                 .groupBy(Function.identity(), Integer.MAX_VALUE)
                 .innerPublishOn(Schedulers.boundedElastic())
@@ -101,7 +102,7 @@ public class KafkaErrorHandling {
                 })
                 .resubscribeOnError(KafkaErrorHandling.class.getSimpleName(), Duration.ofSeconds(2L))
                 .doFinally(faultySender::close)
-                .subscribe(new DefaultAloSenderResultSubscriber<>());
+                .subscribeWith(new DefaultAloSenderResultSubscriber<>());
 
         // Step 5) Produce the records to be consumed above. Note that we are using the same record
         // key for each data item, which will cause these items to show up in the order we emit
@@ -121,7 +122,8 @@ public class KafkaErrorHandling {
         }
 
         System.out.println("processed: " + successfullyProcessed);
-        System.exit(0);
+        processing.dispose();
+        KAFKA_NODE.stop();
     }
 
     public static class SecondTimeFailingSerializer extends StringSerializer {

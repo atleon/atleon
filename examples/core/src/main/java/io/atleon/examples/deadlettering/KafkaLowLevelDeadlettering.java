@@ -9,7 +9,7 @@ import io.atleon.kafka.KafkaReceiverRecord;
 import io.atleon.kafka.KafkaSender;
 import io.atleon.kafka.KafkaSenderOptions;
 import io.atleon.kafka.KafkaSenderRecord;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import org.apache.kafka.clients.CommonClientConfigs;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -22,7 +22,7 @@ import java.util.Collections;
 
 public class KafkaLowLevelDeadlettering {
 
-    private static final String BOOTSTRAP_SERVERS = EmbeddedKafka.startAndGetBootstrapServersConnect();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     private static final String MAIN_TOPIC = "MAIN";
 
@@ -31,7 +31,7 @@ public class KafkaLowLevelDeadlettering {
     public static void main(String[] args) {
         // Step 1) Create Sender to back all production of records to Kafka
         KafkaSenderOptions<String, String> kafkaSenderOptions = KafkaSenderOptions.<String, String>newBuilder()
-                .producerProperty(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .producerProperty(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .producerProperty(CommonClientConfigs.CLIENT_ID_CONFIG, "kafka-low-level-deadlettering")
                 .producerProperty(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
                 .producerProperty(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
@@ -41,7 +41,7 @@ public class KafkaLowLevelDeadlettering {
         // Auto Offset Reset of 'earliest' to ensure we receive Records produced before subscribing
         // with our new consumer group
         KafkaReceiverOptions<String, String> kafkaReceiverOptions = KafkaReceiverOptions.<String, String>newBuilder()
-                .consumerProperty(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .consumerProperty(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .consumerProperty(CommonClientConfigs.CLIENT_ID_CONFIG, "kafka-low-level-deadlettering")
                 .consumerProperty(ConsumerConfig.GROUP_ID_CONFIG, KafkaLowLevelDeadlettering.class.getSimpleName())
                 .consumerProperty(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
@@ -98,6 +98,7 @@ public class KafkaLowLevelDeadlettering {
                 .doOnNext(deadletteredValues -> System.out.println("deadletteredValues: " + deadletteredValues))
                 .block();
 
-        System.exit(0);
+        sender.close();
+        KAFKA_NODE.stop();
     }
 }

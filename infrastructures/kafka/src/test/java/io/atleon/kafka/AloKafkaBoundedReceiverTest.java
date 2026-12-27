@@ -1,7 +1,7 @@
 package io.atleon.kafka;
 
 import io.atleon.core.Alo;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
@@ -12,6 +12,7 @@ import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.LongDeserializer;
 import org.apache.kafka.common.serialization.LongSerializer;
 import org.apache.kafka.common.serialization.Serializer;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 
@@ -30,7 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AloKafkaBoundedReceiverTest {
 
-    private static final String BOOTSTRAP_CONNECT = EmbeddedKafka.startAndGetBootstrapServersConnect(10092);
+    @AutoClose("stop")
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     @Test
     public void receiveAloRecordsUpTo_givenEarliestToLatestReception_expectsSnapshot() {
@@ -137,7 +139,7 @@ class AloKafkaBoundedReceiverTest {
     private static KafkaConfigSource newBaseConfigSource() {
         return KafkaConfigSource.useClientIdAsName()
                 .withClientId(KafkaBoundedReceiverTest.class.getSimpleName())
-                .withBootstrapServers(BOOTSTRAP_CONNECT);
+                .withBootstrapServers(KAFKA_NODE.bootstrapServersConnect());
     }
 
     private static <T, C extends Collection<T>> C produceRecordsFromValues(

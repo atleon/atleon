@@ -1,14 +1,14 @@
 package io.atleon.rabbitmq;
 
-import io.atleon.amqp.embedded.EmbeddedAmqpConfig;
+import java.util.Map;
 
-public final class TestRabbitMQSourceFactory {
+public final class TestRabbitMQConfigSourceFactory {
 
-    private TestRabbitMQSourceFactory() {}
+    private TestRabbitMQConfigSourceFactory() {}
 
-    public static RabbitMQConfigSource createStringSource(EmbeddedAmqpConfig config) {
+    public static RabbitMQConfigSource createStringSource(Map<String, Object> connectionProperties) {
         return RabbitMQConfigSource.named("test-rabbitmq")
-                .withAll(config.asMap())
+                .withAll(connectionProperties)
                 .with(AloRabbitMQSender.BODY_SERIALIZER_CONFIG, StringBodySerializer.class.getName())
                 .with(AloRabbitMQReceiver.BODY_DESERIALIZER_CONFIG, StringBodyDeserializer.class.getName());
     }

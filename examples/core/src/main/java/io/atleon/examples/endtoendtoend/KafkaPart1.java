@@ -2,7 +2,7 @@ package io.atleon.examples.endtoendtoend;
 
 import io.atleon.kafka.AloKafkaSender;
 import io.atleon.kafka.KafkaConfigSource;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringSerializer;
 import reactor.core.publisher.Flux;
@@ -15,14 +15,14 @@ import java.util.function.Function;
  */
 public class KafkaPart1 {
 
-    private static final String BOOTSTRAP_SERVERS = EmbeddedKafka.startAndGetBootstrapServersConnect();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     private static final String TOPIC = KafkaPart1.class.getSimpleName();
 
     public static void main(String[] args) throws Exception {
         // Step 1) Create Kafka Config for Producer that backs Sender
         KafkaConfigSource kafkaSenderConfig = KafkaConfigSource.useClientIdAsName()
-                .with(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(ProducerConfig.CLIENT_ID_CONFIG, KafkaPart1.class.getSimpleName())
                 .with(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
                 .with(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
@@ -35,6 +35,6 @@ public class KafkaPart1 {
                 .doFinally(sender::close)
                 .block();
 
-        System.exit(0);
+        KAFKA_NODE.stop();
     }
 }

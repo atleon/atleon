@@ -7,12 +7,14 @@ import io.atleon.kafka.AloKafkaReceiver;
 import io.atleon.kafka.AloKafkaSender;
 import io.atleon.kafka.KafkaConfigSource;
 import io.atleon.kafka.KafkaSenderResult;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import org.apache.kafka.clients.CommonClientConfigs;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import reactor.core.Disposable;
+import reactor.core.Disposables;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -30,7 +32,7 @@ import java.util.function.Function;
  */
 public class KafkaDeduplication {
 
-    private static final String BOOTSTRAP_SERVERS = EmbeddedKafka.startAndGetBootstrapServersConnect();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     private static final String TOPIC_1 = "TOPIC_1";
 
@@ -39,7 +41,7 @@ public class KafkaDeduplication {
     public static void main(String[] args) throws Exception {
         // Step 1) Create Kafka Config for Producer that backs Sender
         KafkaConfigSource kafkaSenderConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaDeduplication.class.getSimpleName())
                 .with(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
                 .with(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
@@ -47,7 +49,7 @@ public class KafkaDeduplication {
         // Step 2) Create Kafka Config for Consumer that backs Receiver. Note that set the auto
         // offset reset to earliest such that subsequently produced Records are processed
         KafkaConfigSource kafkaReceiverConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaDeduplication.class.getSimpleName())
                 .with(ConsumerConfig.GROUP_ID_CONFIG, KafkaDeduplication.class.getSimpleName())
                 .with(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
@@ -66,6 +68,7 @@ public class KafkaDeduplication {
         // never complete. Deduplication is applied early in the stream to limit the processing of
         // duplicate methods via AloFlux::deduplicate
         AloKafkaSender<String, String> sender = AloKafkaSender.create(kafkaSenderConfig);
+        Disposable.Swap processing = Disposables.swap();
         Mono<List<String>> processed = AloKafkaReceiver.<Object, String>create(kafkaReceiverConfig)
                 .receiveAloValues(TOPIC_1)
                 .deduplicate(Deduplication.identity(), deduplicationConfig)
@@ -77,7 +80,7 @@ public class KafkaDeduplication {
                 .switchOnFirst((signal, flux) -> signal.hasValue() ? flux.take(Duration.ofSeconds(5)) : flux)
                 .cache()
                 .publish()
-                .autoConnect(0)
+                .autoConnect(0, processing::update)
                 .collectList();
 
         // Step 5) Create the List of values we'll emit to the topic. These values will be
@@ -99,6 +102,8 @@ public class KafkaDeduplication {
         List<String> result = processed.block();
         System.out.println("result=" + result);
 
-        System.exit(0);
+        processing.dispose();
+        sender.close();
+        KAFKA_NODE.stop();
     }
 }

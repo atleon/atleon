@@ -5,13 +5,14 @@ import io.atleon.kafka.AloKafkaReceiver;
 import io.atleon.kafka.AloKafkaSender;
 import io.atleon.kafka.ConsumerRecordExtraction;
 import io.atleon.kafka.KafkaConfigSource;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import org.apache.kafka.clients.CommonClientConfigs;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
@@ -26,7 +27,7 @@ import java.util.function.Function;
  */
 public class KafkaTopicPartitionParallelism {
 
-    private static final String BOOTSTRAP_SERVERS = EmbeddedKafka.startAndGetBootstrapServersConnect();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     private static final String TOPIC = "TOPIC";
 
@@ -37,7 +38,7 @@ public class KafkaTopicPartitionParallelism {
     public static void main(String[] args) throws Exception {
         // Step 1) Create Kafka Config for Producer that backs Sender
         KafkaConfigSource kafkaSenderConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaArbitraryParallelism.class.getSimpleName())
                 .with(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
                 .with(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
@@ -48,7 +49,7 @@ public class KafkaTopicPartitionParallelism {
         // set a polling strategy that polling batch size that works around the Kafka client's bias
         // toward polling one partition at a time under lag.
         KafkaConfigSource kafkaReceiverConfig = KafkaConfigSource.useClientIdAsName()
-                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .with(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .with(CommonClientConfigs.CLIENT_ID_CONFIG, KafkaArbitraryParallelism.class.getSimpleName())
                 .with(ConsumerConfig.GROUP_ID_CONFIG, KafkaArbitraryParallelism.class.getSimpleName())
                 .with(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
@@ -61,7 +62,7 @@ public class KafkaTopicPartitionParallelism {
         // "processing" in this case introduces a superficial blocking sleep which might mimic an
         // IO-bound process.
         CountDownLatch latch = new CountDownLatch(NUM_SAMPLES);
-        AloKafkaReceiver.<String, String>create(kafkaReceiverConfig)
+        Disposable processing = AloKafkaReceiver.<String, String>create(kafkaReceiverConfig)
                 .receiveAloRecords(TOPIC)
                 .groupBy(ConsumerRecordExtraction::topicPartition, Integer.MAX_VALUE)
                 .innerPublishOn(Schedulers.boundedElastic())
@@ -84,7 +85,8 @@ public class KafkaTopicPartitionParallelism {
         latch.await();
 
         System.out.println("Processing duration=" + Duration.between(begin, Instant.now()));
-        System.exit(0);
+        processing.dispose();
+        KAFKA_NODE.stop();
     }
 
     private static String process(ConsumerRecord<String, String> consumerRecord) {

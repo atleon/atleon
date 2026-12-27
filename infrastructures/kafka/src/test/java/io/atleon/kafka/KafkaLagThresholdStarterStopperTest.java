@@ -1,8 +1,9 @@
 package io.atleon.kafka;
 
 import io.atleon.core.Alo;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
@@ -13,17 +14,20 @@ import java.util.UUID;
 
 class KafkaLagThresholdStarterStopperTest {
 
-    private static final String BOOTSTRAP_CONNECT = EmbeddedKafka.startAndGetBootstrapServersConnect(10092);
+    @AutoClose("stop")
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     private static final KafkaConfigSource KAFKA_CONFIG_SOURCE =
-            TestKafkaConfigSourceFactory.createSource(BOOTSTRAP_CONNECT);
+            TestKafkaConfigSourceFactory.createSource(KAFKA_NODE.bootstrapServersConnect());
 
+    private final String topic =
+            KAFKA_NODE.createRandomTopicNow(KafkaLagThresholdStarterStopperTest.class.getSimpleName());
+
+    @AutoClose
     private final AloKafkaSender<String, String> sender = AloKafkaSender.create(KAFKA_CONFIG_SOURCE);
 
-    private final String topic = KafkaLagThresholdStarterStopperTest.class.getSimpleName() + UUID.randomUUID();
-
     @Test
-    public void startStop_givenConsumerGroupIsNotAssociatedWithAnyTopicPartitions_expectsStartSignal() {
+    void startStop_givenConsumerGroupIsNotAssociatedWithAnyTopicPartitions_expectsStartSignal() {
         String groupId = UUID.randomUUID().toString();
 
         KafkaLagThresholdStarterStopper.create(KAFKA_CONFIG_SOURCE, groupId)
@@ -36,7 +40,7 @@ class KafkaLagThresholdStarterStopperTest {
     }
 
     @Test
-    public void startStop_givenManyConsumerGroupsAllHaveTotalLagAboveThreshold_expectsStopSignal() {
+    void startStop_givenManyConsumerGroupsAllHaveTotalLagAboveThreshold_expectsStopSignal() {
         String groupId1 = UUID.randomUUID().toString();
         String groupId2 = UUID.randomUUID().toString();
         int threshold = 2;
@@ -57,7 +61,7 @@ class KafkaLagThresholdStarterStopperTest {
     }
 
     @Test
-    public void startStop_givenManyConsumerGroupsOneHasTotalLagAboveThreshold_expectsStopSignal() {
+    void startStop_givenManyConsumerGroupsOneHasTotalLagAboveThreshold_expectsStopSignal() {
         String groupId1 = UUID.randomUUID().toString();
         String groupId2 = UUID.randomUUID().toString();
         int threshold = 2;
@@ -78,8 +82,7 @@ class KafkaLagThresholdStarterStopperTest {
     }
 
     @Test
-    public void
-            startStop_givenManyConsumerGroupsAllHaveLagThatGoAboveHighTideThenBackToLowTide_expectsCorrectSignals() {
+    void startStop_givenManyConsumerGroupsAllHaveLagThatGoAboveHighTideThenBackToLowTide_expectsCorrectSignals() {
         String groupId1 = UUID.randomUUID().toString();
         String groupId2 = UUID.randomUUID().toString();
         Duration sampleDelay = Duration.ofMillis(100);

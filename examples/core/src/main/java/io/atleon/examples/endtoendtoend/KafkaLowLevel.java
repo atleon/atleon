@@ -6,7 +6,7 @@ import io.atleon.kafka.KafkaReceiverRecord;
 import io.atleon.kafka.KafkaSender;
 import io.atleon.kafka.KafkaSenderOptions;
 import io.atleon.kafka.KafkaSenderRecord;
-import io.atleon.kafka.embedded.EmbeddedKafka;
+import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import org.apache.kafka.clients.CommonClientConfigs;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -22,7 +22,7 @@ import java.util.Collections;
 
 public class KafkaLowLevel {
 
-    private static final String BOOTSTRAP_SERVERS = EmbeddedKafka.startAndGetBootstrapServersConnect();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
     public static void main(String[] args) throws Exception {
         // Step 1) Configure topic
@@ -30,7 +30,7 @@ public class KafkaLowLevel {
 
         // Step 2) Specify sending options
         KafkaSenderOptions<Long, String> senderOptions = KafkaSenderOptions.<Long, String>newBuilder()
-                .producerProperty(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .producerProperty(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .producerProperty(CommonClientConfigs.CLIENT_ID_CONFIG, "client-id")
                 .producerProperty(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, LongSerializer.class.getName())
                 .producerProperty(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
@@ -46,7 +46,7 @@ public class KafkaLowLevel {
 
         // Step 4) Specify reception options
         KafkaReceiverOptions<Long, String> receiverOptions = KafkaReceiverOptions.<Long, String>newBuilder()
-                .consumerProperty(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP_SERVERS)
+                .consumerProperty(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA_NODE.bootstrapServersConnect())
                 .consumerProperty(CommonClientConfigs.CLIENT_ID_CONFIG, "client-id")
                 .consumerProperty(CommonClientConfigs.GROUP_ID_CONFIG, "group-id")
                 .consumerProperty(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, LongDeserializer.class.getName())
@@ -63,6 +63,6 @@ public class KafkaLowLevel {
         System.in.read();
         production.dispose();
         processing.dispose();
-        System.exit(0);
+        KAFKA_NODE.stop();
     }
 }
