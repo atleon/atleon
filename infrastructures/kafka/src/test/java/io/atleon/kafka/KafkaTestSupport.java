@@ -38,7 +38,6 @@ public final class KafkaTestSupport {
                 .with(AloKafkaSender.AUTO_INCREMENT_CLIENT_ID_CONFIG, true)
                 .with(ConsumerConfig.GROUP_ID_CONFIG, "test-group-" + UUID.randomUUID())
                 .with(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
-                .with(ProducerConfig.MAX_IN_FLIGHT_REQUESTS_PER_CONNECTION, 1) // Guard against embedded flakiness
                 .with(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
                 .with(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName())
                 .with(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName())

@@ -59,7 +59,8 @@ public final class SnsTestSupport {
                 .get(QueueAttributeName.QUEUE_ARN);
 
         // Build SQS policy for allowing SNS to publish from provided topic to created queue
-        String policyJson = """
+        String policyJson =
+                """
             {
               "Version": "2012-10-17",
               "Id": "%s",
@@ -78,7 +79,8 @@ public final class SnsTestSupport {
                 }
               ]
             }
-            """.formatted(UUID.randomUUID(), topicArn, queueArn, topicArn);
+            """
+                        .formatted(UUID.randomUUID(), topicArn, queueArn, topicArn);
 
         // Set the built policy on the SQS queue
         SetQueueAttributesRequest setQueueAttributesRequest = SetQueueAttributesRequest.builder()

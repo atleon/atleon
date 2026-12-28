@@ -25,7 +25,7 @@ class AloKafkaReceiverTest {
     private final String topic = KAFKA_TEST_SUPPORT.createRandomTopic();
 
     @AutoClose
-    private final AloKafkaSender<Object, Object> sender = AloKafkaSender.create(KAFKA_TEST_SUPPORT.configSource());
+    private final AloKafkaSender<String, String> sender = AloKafkaSender.create(KAFKA_TEST_SUPPORT.configSource());
 
     @Test
     void receiveAloRecords_givenMultipleSubscriptionAttempts_expectsEnforcementOfMutualExclusion() {
@@ -44,12 +44,12 @@ class AloKafkaReceiverTest {
     @Test
     void receivePrioritizedAloRecords_givenBackupOfLowPriorityRecords_expectsReceptionOfHighPriorityRecords() {
         Flux.range(0, 10_000)
-                .map(it -> new ProducerRecord<Object, Object>(topic, 1, it.toString(), it.toString()))
+                .map(it -> new ProducerRecord<>(topic, 1, it.toString(), it.toString()))
                 .transform(sender::sendRecords)
                 .then()
                 .block();
 
-        ProducerRecord<Object, Object> priorityRecord = new ProducerRecord<>(topic, 0, "DATA", "DATA");
+        ProducerRecord<String, String> priorityRecord = new ProducerRecord<>(topic, 0, "DATA", "DATA");
 
         AloKafkaReceiver.create(KAFKA_TEST_SUPPORT.configSource())
                 .receivePrioritizedAloRecords(topic, TopicPartition::partition)

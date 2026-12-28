@@ -30,6 +30,16 @@ public final class RabbitMQTestSupport {
                 .with(AloRabbitMQReceiver.BODY_DESERIALIZER_CONFIG, StringBodyDeserializer.class.getName());
     }
 
+    public String createRandomQueue() {
+        try {
+            String queue = "queue-" + UUID.randomUUID();
+            executeOnChannel(it -> it.queueDeclare(queue, true, false, false, Map.of()));
+            return queue;
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to create random queue", e);
+        }
+    }
+
     public String createRandomDirectExchange() {
         return createRandomExchange(BuiltinExchangeType.DIRECT);
     }
@@ -44,17 +54,7 @@ public final class RabbitMQTestSupport {
         }
     }
 
-    public String createRandomQueue() {
-        try {
-            String queue = "queue-" + UUID.randomUUID();
-            executeOnChannel(it -> it.queueDeclare(queue, true, false, false, Map.of()));
-            return queue;
-        } catch (IOException e) {
-            throw new IllegalStateException("Failed to create random queue", e);
-        }
-    }
-
-    public String bind(String exchange, String queue) {
+    public String bindWithRandomRoutingKey(String queue, String exchange) {
         try {
             String routingKey = "key-" + UUID.randomUUID();
             executeOnChannel(it -> it.queueBind(queue, exchange, routingKey));
