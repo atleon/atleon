@@ -85,9 +85,9 @@ public class KafkaArbitraryParallelism {
         Instant begin = Instant.now();
         latch.await();
 
-        System.out.println("Processing duration=" + Duration.between(begin, Instant.now()));
         processing.dispose();
         KAFKA_NODE.stop();
+        System.out.println("Processing duration=" + Duration.between(begin, Instant.now()));
     }
 
     private static String process(ConsumerRecord<String, String> consumerRecord) {

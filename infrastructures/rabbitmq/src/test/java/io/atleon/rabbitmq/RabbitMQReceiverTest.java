@@ -1,12 +1,7 @@
 package io.atleon.rabbitmq;
 
-import com.rabbitmq.client.BuiltinExchangeType;
-import com.rabbitmq.client.Channel;
-import com.rabbitmq.client.Connection;
 import io.atleon.amqp.embedded.EmbeddedAmqpNode;
-import io.atleon.util.IOFunction;
 import org.junit.jupiter.api.AutoClose;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
@@ -14,9 +9,6 @@ import reactor.test.StepVerifier;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.Optional;
-import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -25,27 +17,13 @@ class RabbitMQReceiverTest {
     @AutoClose("stop")
     private static final EmbeddedAmqpNode AMQP_NODE = EmbeddedAmqpNode.start();
 
-    private final String exchange = RabbitMQReceiverTest.class.getSimpleName() + UUID.randomUUID();
+    private static final RabbitMQTestSupport RABBIT_MQ_TEST_SUPPORT = new RabbitMQTestSupport(AMQP_NODE);
 
-    private final String queue = RabbitMQReceiverTest.class.getSimpleName() + UUID.randomUUID();
+    private final String exchange = RABBIT_MQ_TEST_SUPPORT.createRandomDirectExchange();
 
-    private final String routingKey = "key";
+    private final String queue = RABBIT_MQ_TEST_SUPPORT.createRandomQueue();
 
-    @BeforeEach
-    public void setup() throws IOException {
-        executeOnChannel(it -> {
-            // Configure and declare exchange
-            it.exchangeDeclare(exchange, BuiltinExchangeType.DIRECT, true, false, false, Collections.emptyMap());
-
-            // Configure and declare queue(s)
-            it.queueDeclare(queue, true, false, false, Collections.emptyMap());
-
-            // Bind queue(s) to exchange
-            it.queueBind(queue, exchange, routingKey);
-
-            return Optional.empty();
-        });
-    }
+    private final String routingKey = RABBIT_MQ_TEST_SUPPORT.bind(exchange, queue);
 
     @Test
     public void receiveManual_givenMessageSettledWithAck_expectsProcessingContinuation() throws IOException {
@@ -85,7 +63,7 @@ class RabbitMQReceiverTest {
                 .thenCancel()
                 .verify();
 
-        assertEquals(0, (long) executeOnChannel(it -> it.messageCount(queue)));
+        assertEquals(0, RABBIT_MQ_TEST_SUPPORT.countMessages(queue));
     }
 
     @Test
@@ -120,7 +98,7 @@ class RabbitMQReceiverTest {
                 .thenCancel()
                 .verify();
 
-        assertEquals(1, (long) executeOnChannel(it -> it.messageCount(queue)));
+        assertEquals(1, RABBIT_MQ_TEST_SUPPORT.countMessages(queue));
     }
 
     @Test
@@ -148,7 +126,7 @@ class RabbitMQReceiverTest {
                 .verify();
 
         // AMQP handles rejection the same as requeue. Would be better to be able to configure DLQ.
-        assertEquals(1, (long) executeOnChannel(it -> it.messageCount(queue)));
+        assertEquals(1, RABBIT_MQ_TEST_SUPPORT.countMessages(queue));
     }
 
     @SafeVarargs
@@ -161,14 +139,6 @@ class RabbitMQReceiverTest {
             Flux.just(messages).as(sender::send).then().block();
         } finally {
             sender.close();
-        }
-    }
-
-    private static <T> T executeOnChannel(IOFunction<Channel, T> function) throws IOException {
-        ConfiguratorConnectionSupplier connectionSupplier = new ConfiguratorConnectionSupplier();
-        connectionSupplier.configure(AMQP_NODE.rabbitMQConnectionProperties());
-        try (Connection connection = connectionSupplier.getConnection()) {
-            return function.apply(connection.createChannel());
         }
     }
 }

@@ -53,7 +53,7 @@ public final class EmbeddedKafkaNodeOptions {
 
         private @Nullable Integer brokerPort = null;
 
-        private int numPartitions = 12;
+        private int numPartitions = 1;
 
         private Builder() {}
 

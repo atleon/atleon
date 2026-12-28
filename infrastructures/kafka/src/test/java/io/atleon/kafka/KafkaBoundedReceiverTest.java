@@ -36,7 +36,9 @@ class KafkaBoundedReceiverTest {
     @AutoClose("stop")
     private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start(it -> it.numPartitions(2));
 
-    private final String topic = KAFKA_NODE.createRandomTopicNow(KafkaBoundedReceiverTest.class.getSimpleName());
+    private static final KafkaTestSupport KAFKA_TEST_SUPPORT = new KafkaTestSupport(KAFKA_NODE);
+
+    private final String topic = KAFKA_TEST_SUPPORT.createRandomTopic();
 
     private final String groupId = KafkaBoundedReceiverTest.class.getSimpleName();
 

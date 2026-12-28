@@ -18,26 +18,26 @@ public class AloProcessingTest {
     @AutoClose("stop")
     private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start(it -> it.numPartitions(3));
 
-    private static final KafkaConfigSource KAFKA_CONFIG_SOURCE =
-            TestKafkaConfigSourceFactory.createSource(KAFKA_NODE.bootstrapServersConnect());
+    private static final KafkaTestSupport KAFKA_TEST_SUPPORT = new KafkaTestSupport(KAFKA_NODE);
 
-    private final String topic = KAFKA_NODE.createRandomTopicNow(AloProcessingTest.class.getSimpleName());
+    private final String topic = KAFKA_TEST_SUPPORT.createRandomTopic();
 
     @AutoClose
-    private final AloKafkaSender<String, String> sender = AloKafkaSender.create(KAFKA_CONFIG_SOURCE);
+    private final AloKafkaSender<String, String> sender = AloKafkaSender.create(KAFKA_TEST_SUPPORT.configSource());
 
     @Test
     void receiveAloValues_givenAcknowledgedData_expectsNoRedelivery() {
         sender.sendValues(Mono.just("DATA"), topic, Function.identity()).then().block();
+        KafkaConfigSource configSource = KAFKA_TEST_SUPPORT.configSource();
 
-        AloKafkaReceiver.create(KAFKA_CONFIG_SOURCE)
+        AloKafkaReceiver.create(configSource)
                 .receiveAloValues(Collections.singletonList(topic))
                 .as(StepVerifier::create)
                 .consumeNextWith(Alo::acknowledge)
                 .thenCancel()
                 .verify();
 
-        AloKafkaReceiver.create(KAFKA_CONFIG_SOURCE)
+        AloKafkaReceiver.create(configSource)
                 .receiveAloValues(Collections.singletonList(topic))
                 .as(StepVerifier::create)
                 .expectSubscription()
@@ -49,15 +49,16 @@ public class AloProcessingTest {
     @Test
     void receiveAloValues_givenUnacknowledgedData_expectsRedelivery() {
         sender.sendValues(Mono.just("DATA"), topic, Function.identity()).then().block();
+        KafkaConfigSource configSource = KAFKA_TEST_SUPPORT.configSource();
 
-        AloKafkaReceiver.create(KAFKA_CONFIG_SOURCE)
+        AloKafkaReceiver.create(configSource)
                 .receiveAloValues(Collections.singletonList(topic))
                 .as(StepVerifier::create)
                 .expectNextCount(1)
                 .thenCancel()
                 .verify();
 
-        AloKafkaReceiver.create(KAFKA_CONFIG_SOURCE)
+        AloKafkaReceiver.create(configSource)
                 .receiveAloValues(Collections.singletonList(topic))
                 .as(StepVerifier::create)
                 .expectNextCount(1)
@@ -73,7 +74,7 @@ public class AloProcessingTest {
                 .then()
                 .block();
 
-        AloKafkaReceiver.create(KAFKA_CONFIG_SOURCE)
+        AloKafkaReceiver.create(KAFKA_TEST_SUPPORT.configSource())
                 .receiveAloValues(Collections.singletonList(topic))
                 .resubscribeOnError(AloProcessingTest.class.getSimpleName(), Duration.ofSeconds(0L))
                 .as(StepVerifier::create)

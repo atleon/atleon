@@ -1,9 +1,6 @@
 package io.atleon.kafka.embedded;
 
 import io.atleon.util.IOConsumer;
-import org.apache.kafka.clients.admin.Admin;
-import org.apache.kafka.clients.admin.AdminClientConfig;
-import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.Uuid;
 import org.apache.kafka.common.config.AbstractConfig;
 import org.apache.kafka.common.utils.Time;
@@ -20,7 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Properties;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -65,18 +61,6 @@ public final class EmbeddedKafkaNode {
 
     public void stop() {
         server.shutdown();
-    }
-
-    public String createRandomTopicNow(String namePrefix) {
-        String name = namePrefix + "-" + Uuid.randomUuid();
-        Collection<NewTopic> newTopics = List.of(new NewTopic(name, Optional.empty(), Optional.empty()));
-        Map<String, Object> adminProps = Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServersConnect());
-        try (Admin admin = Admin.create(adminProps)) {
-            admin.createTopics(newTopics).all().get();
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to create new topics", e);
-        }
-        return name;
     }
 
     public String bootstrapServersConnect() {

@@ -1,14 +1,11 @@
 package io.atleon.rabbitmq;
 
-import com.rabbitmq.client.BuiltinExchangeType;
 import com.rabbitmq.client.Channel;
 import com.rabbitmq.client.Connection;
 import com.rabbitmq.client.GetResponse;
 import com.rabbitmq.client.ShutdownSignalException;
 import io.atleon.amqp.embedded.EmbeddedAmqpNode;
-import io.atleon.util.IOFunction;
 import org.junit.jupiter.api.AutoClose;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.mockito.AdditionalAnswers;
@@ -16,9 +13,6 @@ import reactor.core.publisher.Mono;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
-import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -38,27 +32,13 @@ class RabbitMQSenderTest {
     @AutoClose("stop")
     private static final EmbeddedAmqpNode AMQP_NODE = EmbeddedAmqpNode.start();
 
-    private final String exchange = RabbitMQSenderTest.class.getSimpleName() + UUID.randomUUID();
+    private static final RabbitMQTestSupport RABBIT_MQ_TEST_SUPPORT = new RabbitMQTestSupport(AMQP_NODE);
 
-    private final String queue = RabbitMQSenderTest.class.getSimpleName() + UUID.randomUUID();
+    private final String exchange = RABBIT_MQ_TEST_SUPPORT.createRandomDirectExchange();
 
-    private final String routingKey = RabbitMQSenderTest.class.getSimpleName() + UUID.randomUUID();
+    private final String queue = RABBIT_MQ_TEST_SUPPORT.createRandomQueue();
 
-    @BeforeEach
-    public void setup() throws IOException {
-        executeOnChannel(it -> {
-            // Configure and declare exchange
-            it.exchangeDeclare(exchange, BuiltinExchangeType.DIRECT, true, false, false, Collections.emptyMap());
-
-            // Configure and declare queue(s)
-            it.queueDeclare(queue, true, false, false, Collections.emptyMap());
-
-            // Bind queue(s) to exchange
-            it.queueBind(queue, exchange, routingKey);
-
-            return Optional.empty();
-        });
-    }
+    private final String routingKey = RABBIT_MQ_TEST_SUPPORT.bind(exchange, queue);
 
     @Test
     public void send_givenSuccessfulSend_expectsProducedMessages() throws IOException {
@@ -76,7 +56,7 @@ class RabbitMQSenderTest {
 
         executeOnSender(senderOptions, it -> it.send(senderMessage).block());
 
-        GetResponse result = getMessageWithoutAck(queue);
+        GetResponse result = RABBIT_MQ_TEST_SUPPORT.getWithoutAck(queue);
 
         assertEquals(body, new String(result.getBody(), StandardCharsets.UTF_8));
     }
@@ -131,18 +111,8 @@ class RabbitMQSenderTest {
         }
     }
 
-    private static GetResponse getMessageWithoutAck(String queue) throws IOException {
-        return executeOnChannel(channel -> channel.basicGet(queue, false));
-    }
-
-    private static <T> T executeOnChannel(IOFunction<Channel, T> function) throws IOException {
-        try (Connection connection = newConnection()) {
-            return function.apply(connection.createChannel());
-        }
-    }
-
     private static Connection newBoomingConnection() throws IOException {
-        Connection connection = newConnection();
+        Connection connection = RABBIT_MQ_TEST_SUPPORT.newConnection();
         Connection boomingConnection = mock(Connection.class, AdditionalAnswers.delegatesTo(connection));
         when(boomingConnection.createChannel()).thenAnswer(__ -> newBoomingChannel(connection));
         return boomingConnection;
@@ -155,11 +125,5 @@ class RabbitMQSenderTest {
                 // exchange, routingKey, mandatory, immediate, properties, body
                 .basicPublish(anyString(), anyString(), anyBoolean(), anyBoolean(), any(), any());
         return boomingChannel;
-    }
-
-    private static Connection newConnection() throws IOException {
-        Map<String, Object> connectionProperties = AMQP_NODE.rabbitMQConnectionProperties();
-        return ConfigurableConnectionSupplier.load(connectionProperties, ConfiguratorConnectionSupplier::new)
-                .getConnection();
     }
 }

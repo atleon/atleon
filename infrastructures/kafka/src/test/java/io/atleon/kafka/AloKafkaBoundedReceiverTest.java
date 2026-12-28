@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AloKafkaBoundedReceiverTest {
 
     @AutoClose("stop")
-    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start(it -> it.numPartitions(2));
 
     @Test
     public void receiveAloRecordsUpTo_givenEarliestToLatestReception_expectsSnapshot() {

@@ -1,50 +1,39 @@
 package io.atleon.rabbitmq;
 
-import com.rabbitmq.client.Connection;
 import io.atleon.amqp.embedded.EmbeddedAmqpNode;
 import io.atleon.core.Alo;
 import org.junit.jupiter.api.AutoClose;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.time.Duration;
-import java.util.UUID;
 
 public class AloProcessingTest {
 
     @AutoClose("stop")
     private static final EmbeddedAmqpNode AMQP_NODE = EmbeddedAmqpNode.start();
 
-    private static final RabbitMQConfigSource RABBIT_MQ_CONFIG_SOURCE =
-            TestRabbitMQConfigSourceFactory.createStringSource(AMQP_NODE.rabbitMQConnectionProperties());
+    private static final RabbitMQTestSupport RABBIT_MQ_TEST_SUPPORT = new RabbitMQTestSupport(AMQP_NODE);
 
-    private final String queue = AloProcessingTest.class.getSimpleName() + UUID.randomUUID();
-
-    @BeforeEach
-    public void setup() throws Exception {
-        try (Connection connection = RABBIT_MQ_CONFIG_SOURCE.createConnectionNow()) {
-            connection.createChannel().queueDeclare(queue, false, false, false, null);
-        }
-    }
+    private final String queue = RABBIT_MQ_TEST_SUPPORT.createRandomQueue();
 
     @Test
     public void acknowledgedDataIsNotRepublished() {
-        AloRabbitMQSender.create(RABBIT_MQ_CONFIG_SOURCE)
+        AloRabbitMQSender.create(RABBIT_MQ_TEST_SUPPORT.configSource())
                 .sendBodies(Mono.just("DATA"), DefaultRabbitMQMessageCreator.minimalBasicToDefaultExchange(queue))
                 .then()
                 .block();
 
-        AloRabbitMQReceiver.create(RABBIT_MQ_CONFIG_SOURCE)
+        AloRabbitMQReceiver.create(RABBIT_MQ_TEST_SUPPORT.configSource())
                 .receiveAloBodies(queue)
                 .as(StepVerifier::create)
                 .consumeNextWith(Alo::acknowledge)
                 .thenCancel()
                 .verify();
 
-        AloRabbitMQReceiver.create(RABBIT_MQ_CONFIG_SOURCE)
+        AloRabbitMQReceiver.create(RABBIT_MQ_TEST_SUPPORT.configSource())
                 .receiveAloBodies(queue)
                 .as(StepVerifier::create)
                 .expectSubscription()
@@ -55,19 +44,19 @@ public class AloProcessingTest {
 
     @Test
     public void unacknowledgedDataIsRepublished() {
-        AloRabbitMQSender.create(RABBIT_MQ_CONFIG_SOURCE)
+        AloRabbitMQSender.create(RABBIT_MQ_TEST_SUPPORT.configSource())
                 .sendBodies(Mono.just("DATA"), DefaultRabbitMQMessageCreator.minimalBasicToDefaultExchange(queue))
                 .then()
                 .block();
 
-        AloRabbitMQReceiver.create(RABBIT_MQ_CONFIG_SOURCE)
+        AloRabbitMQReceiver.create(RABBIT_MQ_TEST_SUPPORT.configSource())
                 .receiveAloBodies(queue)
                 .as(StepVerifier::create)
                 .expectNextCount(1)
                 .thenCancel()
                 .verify();
 
-        AloRabbitMQReceiver.create(RABBIT_MQ_CONFIG_SOURCE)
+        AloRabbitMQReceiver.create(RABBIT_MQ_TEST_SUPPORT.configSource())
                 .receiveAloBodies(queue)
                 .as(StepVerifier::create)
                 .expectNextCount(1)
@@ -77,14 +66,14 @@ public class AloProcessingTest {
 
     @Test
     public void nacknowledgedDataIsRepublished() {
-        AloRabbitMQSender.create(RABBIT_MQ_CONFIG_SOURCE)
+        AloRabbitMQSender.create(RABBIT_MQ_TEST_SUPPORT.configSource())
                 .sendBodies(
                         Flux.just("DATA1", "DATA2", "DATA3"),
                         DefaultRabbitMQMessageCreator.minimalBasicToDefaultExchange(queue))
                 .then()
                 .block();
 
-        AloRabbitMQReceiver.create(RABBIT_MQ_CONFIG_SOURCE)
+        AloRabbitMQReceiver.create(RABBIT_MQ_TEST_SUPPORT.configSource())
                 .receiveAloBodies(queue)
                 .resubscribeOnError(AloProcessingTest.class.getSimpleName(), Duration.ofSeconds(0L))
                 .as(StepVerifier::create)
