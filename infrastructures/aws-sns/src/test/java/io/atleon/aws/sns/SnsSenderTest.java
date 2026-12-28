@@ -3,6 +3,8 @@ package io.atleon.aws.sns;
 import io.atleon.aws.sqs.SqsReceiver;
 import io.atleon.aws.sqs.SqsReceiverMessage;
 import io.atleon.aws.sqs.SqsReceiverOptions;
+import io.atleon.aws.testcontainers.AtleonLocalStackContainer;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 
@@ -14,12 +16,22 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-class SnsSenderTest extends LocalStackDependentTest {
+class SnsSenderTest {
 
+    @AutoClose
+    private static final AtleonLocalStackContainer CONTAINER = AtleonLocalStackContainer.createAndStart();
+
+    private static final SnsTestSupport SNS_TEST_SUPPORT = new SnsTestSupport(CONTAINER);
+
+    private final String topicArn = SNS_TEST_SUPPORT.createRandomTopic();
+
+    private final String queueUrl = SNS_TEST_SUPPORT.createRandomSqsQueueSubscribedToTopic(topicArn);
+
+    @AutoClose
     private final SnsSender sender = SnsSender.create(newSenderOptions());
 
     @Test
-    public void aMessageCanBeSentToSnsAndReceivedFromSubscribers() {
+    public void send_givenSingleMessage_expectsMessageReceivedBySubscriber() {
         String messageBody = UUID.randomUUID().toString();
 
         sender.send(toSenderMessage(messageBody), SnsAddress.topicArn(topicArn))
@@ -38,7 +50,7 @@ class SnsSenderTest extends LocalStackDependentTest {
     }
 
     @Test
-    public void manyMessagesCanBeSentToAndReceivedFromSubscribers() {
+    public void send_givenMultipleMessages_expectsAllMessagesReceivedBySubscriber() {
         Set<String> messageBodies = IntStream.range(0, 10)
                 .mapToObj(i -> UUID.randomUUID().toString())
                 .collect(Collectors.toSet());
@@ -62,13 +74,13 @@ class SnsSenderTest extends LocalStackDependentTest {
 
     private SnsSenderOptions newSenderOptions() {
         return SnsSenderOptions.newBuilder()
-                .clientProperties(createSnsClientProperties())
+                .clientProperties(CONTAINER.clientProperties())
                 .build();
     }
 
     private SqsReceiverOptions newReceiverOptions() {
         return SqsReceiverOptions.newBuilder()
-                .clientProperties(createSqsClientProperties())
+                .clientProperties(CONTAINER.clientProperties())
                 .build();
     }
 

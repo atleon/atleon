@@ -1,5 +1,7 @@
 package io.atleon.aws.sqs;
 
+import io.atleon.aws.testcontainers.AtleonLocalStackContainer;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 
@@ -13,12 +15,20 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-class SqsSenderReceiverTest extends LocalStackDependentTest {
+class SqsSenderReceiverTest {
 
+    @AutoClose
+    private static final AtleonLocalStackContainer CONTAINER = AtleonLocalStackContainer.createAndStart();
+
+    private static final SqsTestSupport SQS_TEST_SUPPORT = new SqsTestSupport(CONTAINER);
+
+    private final String queueUrl = SQS_TEST_SUPPORT.createRandomQueue();
+
+    @AutoClose
     private final SqsSender sender = SqsSender.create(newSenderOptions());
 
     @Test
-    public void aMessageCanBeSentAndReceived() {
+    public void send_givenSingleMessage_expectsMessageReceived() {
         String messageBody = UUID.randomUUID().toString();
 
         sender.send(toSenderMessage(messageBody), queueUrl).then().block();
@@ -35,7 +45,7 @@ class SqsSenderReceiverTest extends LocalStackDependentTest {
     }
 
     @Test
-    public void manyMessagesCanBeSentAndReceived() {
+    public void send_givenMultipleMessages_expectsAllMessagesReceived() {
         Set<String> messageBodies = IntStream.range(0, 10)
                 .mapToObj(i -> UUID.randomUUID().toString())
                 .collect(Collectors.toSet());
@@ -58,7 +68,7 @@ class SqsSenderReceiverTest extends LocalStackDependentTest {
     }
 
     @Test
-    public void nonDeletedMessagesAreReceivedAgain() {
+    public void receiveManual_givenUndeletedMessage_expectsRedelivery() {
         String messageBody = UUID.randomUUID().toString();
 
         sender.send(toSenderMessage(messageBody), queueUrl).then().block();
@@ -85,7 +95,7 @@ class SqsSenderReceiverTest extends LocalStackDependentTest {
     }
 
     @Test
-    public void deletedMessagesAreNotReceivedAgain() {
+    public void receiveManual_givenDeletedMessage_expectsNoRedelivery() {
         String messageBody1 = UUID.randomUUID().toString();
 
         sender.send(toSenderMessage(messageBody1), queueUrl).block();
@@ -117,7 +127,7 @@ class SqsSenderReceiverTest extends LocalStackDependentTest {
     }
 
     @Test
-    public void messagesCanBeReceivedAfterDeleteBatchCompletes() {
+    public void receiveManual_givenCompletedDeleteBatch_expectsContinuedReception() {
         Set<String> messageBodies = IntStream.range(0, 3)
                 .mapToObj(i -> UUID.randomUUID().toString())
                 .collect(Collectors.toSet());
@@ -129,7 +139,7 @@ class SqsSenderReceiverTest extends LocalStackDependentTest {
                 .block(Duration.ofSeconds(10));
 
         SqsReceiverOptions receiverOptions = SqsReceiverOptions.newBuilder()
-                .clientProperties(createSqsClientProperties())
+                .clientProperties(CONTAINER.clientProperties())
                 .maxInFlightPerSubscription(1)
                 .deleteBatchSize(1)
                 .build();
@@ -146,13 +156,13 @@ class SqsSenderReceiverTest extends LocalStackDependentTest {
     }
 
     @Test
-    public void messagesThatHaveVisibilityResetAreReceivedAgain() {
+    public void receiveManual_givenResetVisibility_expectsRedelivery() {
         String messageBody = UUID.randomUUID().toString();
 
         sender.send(toSenderMessage(messageBody), queueUrl).block();
 
         SqsReceiverOptions receiverOptions = SqsReceiverOptions.newBuilder()
-                .clientProperties(createSqsClientProperties())
+                .clientProperties(CONTAINER.clientProperties())
                 .maxInFlightPerSubscription(1)
                 .build();
 
@@ -176,13 +186,13 @@ class SqsSenderReceiverTest extends LocalStackDependentTest {
 
     private SqsSenderOptions newSenderOptions() {
         return SqsSenderOptions.newBuilder()
-                .clientProperties(createSqsClientProperties())
+                .clientProperties(CONTAINER.clientProperties())
                 .build();
     }
 
     private SqsReceiverOptions newReceiverOptions() {
         return SqsReceiverOptions.newBuilder()
-                .clientProperties(createSqsClientProperties())
+                .clientProperties(CONTAINER.clientProperties())
                 .build();
     }
 

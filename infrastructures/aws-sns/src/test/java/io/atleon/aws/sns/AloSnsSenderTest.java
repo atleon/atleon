@@ -1,7 +1,9 @@
 package io.atleon.aws.sns;
 
+import io.atleon.aws.testcontainers.AtleonLocalStackContainer;
 import io.atleon.core.Alo;
 import io.atleon.core.ComposedAlo;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 
@@ -12,10 +14,20 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class AloSnsSenderTest extends LocalStackDependentTest {
+class AloSnsSenderTest {
+
+    @AutoClose
+    private static final AtleonLocalStackContainer CONTAINER = AtleonLocalStackContainer.createAndStart();
+
+    private static final SnsTestSupport SNS_TEST_SUPPORT = new SnsTestSupport(CONTAINER);
+
+    private final String topicArn = SNS_TEST_SUPPORT.createRandomTopic();
+
+    @AutoClose
+    private final AloSnsSender<String> sender = AloSnsSender.create(SNS_TEST_SUPPORT.configSource());
 
     @Test
-    public void aloCallbacksOnResultsArePropagatedBackToOriginatingData() {
+    public void sendAloMessages_givenResultCallbacks_expectsPropagationToOriginatingData() {
         AtomicBoolean acknowledged = new AtomicBoolean(false);
         AtomicReference<Throwable> nacknowledgement = new AtomicReference<>(null);
 
@@ -24,8 +36,7 @@ class AloSnsSenderTest extends LocalStackDependentTest {
                 () -> acknowledged.set(true),
                 nacknowledgement::set);
 
-        AloSnsSender.<String>create(newAloSnsSenderConfigSource())
-                .sendAloMessages(Flux.just(aloSnsMessage), topicArn)
+        sender.sendAloMessages(Flux.just(aloSnsMessage), topicArn)
                 .consumeAloAndGet(alo -> {
                     Alo.acknowledge(alo);
                     Alo.nacknowledge(alo, new RuntimeException());
@@ -35,11 +46,5 @@ class AloSnsSenderTest extends LocalStackDependentTest {
 
         assertTrue(acknowledged.get());
         assertNotNull(nacknowledgement.get());
-    }
-
-    private SnsConfigSource newAloSnsSenderConfigSource() {
-        return SnsConfigSource.unnamed()
-                .withAll(createSnsClientProperties())
-                .with(AloSnsSender.BODY_SERIALIZER_CONFIG, StringBodySerializer.class.getName());
     }
 }
