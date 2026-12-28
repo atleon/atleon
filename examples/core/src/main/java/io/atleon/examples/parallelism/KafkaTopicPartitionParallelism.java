@@ -27,7 +27,7 @@ import java.util.function.Function;
  */
 public class KafkaTopicPartitionParallelism {
 
-    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start(it -> it.numPartitions(12));
 
     private static final String TOPIC = "TOPIC";
 
@@ -84,9 +84,9 @@ public class KafkaTopicPartitionParallelism {
         Instant begin = Instant.now();
         latch.await();
 
-        System.out.println("Processing duration=" + Duration.between(begin, Instant.now()));
         processing.dispose();
         KAFKA_NODE.stop();
+        System.out.println("Processing duration=" + Duration.between(begin, Instant.now()));
     }
 
     private static String process(ConsumerRecord<String, String> consumerRecord) {

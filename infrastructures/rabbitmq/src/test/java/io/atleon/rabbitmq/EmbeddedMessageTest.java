@@ -1,10 +1,8 @@
 package io.atleon.rabbitmq;
 
-import com.rabbitmq.client.Connection;
 import io.atleon.amqp.embedded.EmbeddedAmqpNode;
 import io.atleon.core.Alo;
 import org.junit.jupiter.api.AutoClose;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -18,28 +16,20 @@ class EmbeddedMessageTest {
     @AutoClose("stop")
     private static final EmbeddedAmqpNode AMQP_NODE = EmbeddedAmqpNode.start();
 
-    private static final RabbitMQConfigSource RABBIT_MQ_CONFIG_SOURCE =
-            TestRabbitMQConfigSourceFactory.createStringSource(AMQP_NODE.rabbitMQConnectionProperties());
+    private static final RabbitMQTestSupport RABBIT_MQ_TEST_SUPPORT = new RabbitMQTestSupport(AMQP_NODE);
 
-    private final String queue = EmbeddedMessageTest.class.getSimpleName() + UUID.randomUUID();
-
-    @BeforeEach
-    public void setup() throws Exception {
-        try (Connection connection = RABBIT_MQ_CONFIG_SOURCE.createConnectionNow()) {
-            connection.createChannel().queueDeclare(queue, false, false, false, null);
-        }
-    }
+    private final String queue = RABBIT_MQ_TEST_SUPPORT.createRandomQueue();
 
     @Test
     public void consumedMessagesMatchSent() {
         String body = UUID.randomUUID().toString();
 
-        AloRabbitMQSender.<String>create(RABBIT_MQ_CONFIG_SOURCE)
+        AloRabbitMQSender.<String>create(RABBIT_MQ_TEST_SUPPORT.configSource())
                 .sendBodies(Mono.just(body), DefaultRabbitMQMessageCreator.minimalBasicToDefaultExchange(queue))
                 .then()
                 .block();
 
-        AloRabbitMQReceiver.<String>create(RABBIT_MQ_CONFIG_SOURCE)
+        AloRabbitMQReceiver.<String>create(RABBIT_MQ_TEST_SUPPORT.configSource())
                 .receiveAloBodies(queue)
                 .as(StepVerifier::create)
                 .consumeNextWith(aloString -> {

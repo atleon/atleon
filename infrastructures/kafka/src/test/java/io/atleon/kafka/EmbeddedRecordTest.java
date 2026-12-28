@@ -19,13 +19,12 @@ public class EmbeddedRecordTest {
     @AutoClose("stop")
     private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
-    private static final KafkaConfigSource KAFKA_CONFIG_SOURCE =
-            TestKafkaConfigSourceFactory.createSource(KAFKA_NODE.bootstrapServersConnect());
+    private static final KafkaTestSupport KAFKA_TEST_SUPPORT = new KafkaTestSupport(KAFKA_NODE);
 
-    private final String TOPIC = KAFKA_NODE.createRandomTopicNow(EmbeddedRecordTest.class.getSimpleName());
+    private final String TOPIC = KAFKA_TEST_SUPPORT.createRandomTopic();
 
     @AutoClose
-    private final AloKafkaSender<String, String> sender = AloKafkaSender.create(KAFKA_CONFIG_SOURCE);
+    private final AloKafkaSender<String, String> sender = AloKafkaSender.create(KAFKA_TEST_SUPPORT.configSource());
 
     @Test
     public void receiveAloValues_givenSentRecord_expectsMatchingValue() {
@@ -33,7 +32,7 @@ public class EmbeddedRecordTest {
 
         sender.sendValues(Mono.just(value), TOPIC, Function.identity()).then().block();
 
-        AloKafkaReceiver.<Object, String>create(KAFKA_CONFIG_SOURCE)
+        AloKafkaReceiver.<Object, String>create(KAFKA_TEST_SUPPORT.configSource())
                 .receiveAloValues(Collections.singletonList(TOPIC))
                 .as(StepVerifier::create)
                 .consumeNextWith(aloString -> {

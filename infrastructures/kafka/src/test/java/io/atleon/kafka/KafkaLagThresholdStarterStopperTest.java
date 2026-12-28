@@ -17,20 +17,18 @@ class KafkaLagThresholdStarterStopperTest {
     @AutoClose("stop")
     private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
-    private static final KafkaConfigSource KAFKA_CONFIG_SOURCE =
-            TestKafkaConfigSourceFactory.createSource(KAFKA_NODE.bootstrapServersConnect());
+    private static final KafkaTestSupport KAFKA_TEST_SUPPORT = new KafkaTestSupport(KAFKA_NODE);
 
-    private final String topic =
-            KAFKA_NODE.createRandomTopicNow(KafkaLagThresholdStarterStopperTest.class.getSimpleName());
+    private final String topic = KAFKA_TEST_SUPPORT.createRandomTopic();
 
     @AutoClose
-    private final AloKafkaSender<String, String> sender = AloKafkaSender.create(KAFKA_CONFIG_SOURCE);
+    private final AloKafkaSender<String, String> sender = AloKafkaSender.create(KAFKA_TEST_SUPPORT.configSource());
 
     @Test
     void startStop_givenConsumerGroupIsNotAssociatedWithAnyTopicPartitions_expectsStartSignal() {
         String groupId = UUID.randomUUID().toString();
 
-        KafkaLagThresholdStarterStopper.create(KAFKA_CONFIG_SOURCE, groupId)
+        KafkaLagThresholdStarterStopper.create(KAFKA_TEST_SUPPORT.configSource(), groupId)
                 .withSampleDelay(Duration.ofMillis(100))
                 .startStop()
                 .as(StepVerifier::create)
@@ -50,7 +48,7 @@ class KafkaLagThresholdStarterStopperTest {
         consumeMessages(groupId1, 1);
         consumeMessages(groupId2, 1);
 
-        KafkaLagThresholdStarterStopper.create(KAFKA_CONFIG_SOURCE, Arrays.asList(groupId1, groupId2))
+        KafkaLagThresholdStarterStopper.create(KAFKA_TEST_SUPPORT.configSource(), Arrays.asList(groupId1, groupId2))
                 .withSampleDelay(Duration.ofMillis(100))
                 .withThreshold(threshold)
                 .startStop()
@@ -71,7 +69,7 @@ class KafkaLagThresholdStarterStopperTest {
         consumeMessages(groupId1, 1);
         consumeMessages(groupId2, threshold + 2);
 
-        KafkaLagThresholdStarterStopper.create(KAFKA_CONFIG_SOURCE, Arrays.asList(groupId1, groupId2))
+        KafkaLagThresholdStarterStopper.create(KAFKA_TEST_SUPPORT.configSource(), Arrays.asList(groupId1, groupId2))
                 .withSampleDelay(Duration.ofMillis(100))
                 .withThreshold(threshold)
                 .startStop()
@@ -94,7 +92,7 @@ class KafkaLagThresholdStarterStopperTest {
         consumeMessages(groupId1, 1); // Ensure group has committed offsets
         consumeMessages(groupId2, 1); // Ensure group has committed offsets
 
-        KafkaLagThresholdStarterStopper.create(KAFKA_CONFIG_SOURCE, Arrays.asList(groupId1, groupId2))
+        KafkaLagThresholdStarterStopper.create(KAFKA_TEST_SUPPORT.configSource(), Arrays.asList(groupId1, groupId2))
                 .withSampleDelay(sampleDelay)
                 .withThresholds(highTide, lowTide)
                 .startStop()
@@ -122,7 +120,8 @@ class KafkaLagThresholdStarterStopperTest {
     }
 
     private void consumeMessages(String groupId, int count) {
-        KAFKA_CONFIG_SOURCE
+        KAFKA_TEST_SUPPORT
+                .configSource()
                 .withConsumerGroupId(groupId)
                 .as(AloKafkaReceiver::<Object, String>create)
                 .receiveAloValues(topic)

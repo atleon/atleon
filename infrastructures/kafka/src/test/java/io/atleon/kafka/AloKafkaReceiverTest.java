@@ -20,18 +20,17 @@ class AloKafkaReceiverTest {
     @AutoClose("stop")
     private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start(it -> it.numPartitions(2));
 
-    private static final KafkaConfigSource KAFKA_CONFIG_SOURCE =
-            TestKafkaConfigSourceFactory.createSource(KAFKA_NODE.bootstrapServersConnect());
+    private static final KafkaTestSupport KAFKA_TEST_SUPPORT = new KafkaTestSupport(KAFKA_NODE);
 
-    private final String topic = KAFKA_NODE.createRandomTopicNow(AloKafkaReceiverTest.class.getSimpleName());
+    private final String topic = KAFKA_TEST_SUPPORT.createRandomTopic();
 
     @AutoClose
-    private final AloKafkaSender<Object, Object> sender = AloKafkaSender.create(KAFKA_CONFIG_SOURCE);
+    private final AloKafkaSender<Object, Object> sender = AloKafkaSender.create(KAFKA_TEST_SUPPORT.configSource());
 
     @Test
     void receiveAloRecords_givenMultipleSubscriptionAttempts_expectsEnforcementOfMutualExclusion() {
-        AloFlux<ConsumerRecord<Object, Object>> aloFlux =
-                AloKafkaReceiver.create(KAFKA_CONFIG_SOURCE).receiveAloRecords(Collections.singletonList(topic));
+        AloFlux<ConsumerRecord<Object, Object>> aloFlux = AloKafkaReceiver.create(KAFKA_TEST_SUPPORT.configSource())
+                .receiveAloRecords(Collections.singletonList(topic));
 
         StepVerifier.create(aloFlux)
                 .expectSubscription()
@@ -52,7 +51,7 @@ class AloKafkaReceiverTest {
 
         ProducerRecord<Object, Object> priorityRecord = new ProducerRecord<>(topic, 0, "DATA", "DATA");
 
-        AloKafkaReceiver.create(KAFKA_CONFIG_SOURCE)
+        AloKafkaReceiver.create(KAFKA_TEST_SUPPORT.configSource())
                 .receivePrioritizedAloRecords(topic, TopicPartition::partition)
                 .map(ConsumerRecord::value)
                 .consumeAloAndGet(Alo::acknowledge)

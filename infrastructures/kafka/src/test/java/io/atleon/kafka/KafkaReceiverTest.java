@@ -54,7 +54,7 @@ import static org.mockito.Mockito.when;
 class KafkaReceiverTest {
 
     @AutoClose("stop")
-    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
+    private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start(it -> it.numPartitions(2));
 
     @Test
     public void receiveAutoAck_givenSuccessfulProcessing_expectsProcessingContinuation() {
