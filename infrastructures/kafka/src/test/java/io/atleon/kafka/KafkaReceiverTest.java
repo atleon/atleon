@@ -56,10 +56,12 @@ class KafkaReceiverTest {
     @AutoClose("stop")
     private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start(it -> it.numPartitions(2));
 
+    private static final KafkaTestSupport KAFKA_TEST_SUPPORT = new KafkaTestSupport(KAFKA_NODE);
+
+    private final String topic = KAFKA_TEST_SUPPORT.createRandomTopic();
+
     @Test
     public void receiveAutoAck_givenSuccessfulProcessing_expectsProcessingContinuation() {
-        String topic = UUID.randomUUID().toString();
-
         KafkaSenderRecord<String, String, Object> senderRecord1 =
                 KafkaSenderRecord.create(topic, "key", "value1", null);
         KafkaSenderRecord<String, String, Object> senderRecord2 =
@@ -94,8 +96,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveAutoAck_givenFailedProcessing_expectsReprocessing() {
-        String topic = UUID.randomUUID().toString();
-
         KafkaSenderRecord<String, String, Object> senderRecord = KafkaSenderRecord.create(topic, "key", "value1", null);
 
         sendStrings(senderRecord);
@@ -125,8 +125,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveAutoAck_givenCommitlessOffsets_expectsStatelessProcessing() {
-        String topic = UUID.randomUUID().toString();
-
         KafkaSenderRecord<String, String, Object> senderRecord1 =
                 KafkaSenderRecord.create(topic, "key", "value1", null);
 
@@ -159,7 +157,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveAutoAckWithoutBalance_givenSeekToTimestampOnce_expectsConsumptionStateKeeping() {
-        String topic = UUID.randomUUID().toString();
         long now = System.currentTimeMillis();
 
         KafkaSenderRecord<String, String, Object> senderRecord1 =
@@ -228,8 +225,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManual_givenUnacknowledgedRecord_expectsReprocessing() {
-        String topic = UUID.randomUUID().toString();
-
         KafkaSenderRecord<String, String, Object> senderRecord = KafkaSenderRecord.create(topic, "key", "value", null);
 
         sendStrings(senderRecord);
@@ -258,8 +253,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManual_givenAcknowledgedRecord_expectsProcessingContinuation() {
-        String topic = UUID.randomUUID().toString();
-
         KafkaSenderRecord<String, String, Object> senderRecord1 =
                 KafkaSenderRecord.create(topic, "key", "value1", null);
         KafkaSenderRecord<String, String, Object> senderRecord2 =
@@ -292,8 +285,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManual_givenNegativelyAcknowledgedRecord_expectsErrorAndReprocessing() {
-        String topic = UUID.randomUUID().toString();
-
         KafkaSenderRecord<String, String, Object> senderRecord1 =
                 KafkaSenderRecord.create(topic, "key", "value1", null);
         KafkaSenderRecord<String, String, Object> senderRecord2 =
@@ -326,8 +317,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManual_givenOutOfOrderAcknowledgements_expectsCorrectProcessingContinuation() {
-        String topic = UUID.randomUUID().toString();
-
         KafkaSenderRecord<String, String, Object> senderRecord1 =
                 KafkaSenderRecord.create(topic, "key", "value1", null);
         KafkaSenderRecord<String, String, Object> senderRecord2 =
@@ -363,8 +352,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManual_givenTooManyUnacknowledgedRecords_expectsPausedEmission() {
-        String topic = UUID.randomUUID().toString();
-
         sendStrings(
                 KafkaSenderRecord.create(topic, "key", "value1", null),
                 KafkaSenderRecord.create(topic, "key", "value2", null));
@@ -386,7 +373,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManual_givenCommitTriggering_expectsCommittedOffsets() {
-        String topic = UUID.randomUUID().toString();
         String groupId = UUID.randomUUID().toString();
 
         sendStrings(
@@ -418,7 +404,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManual_givenAcknowledgementWithinTerminationGracePeriod_expectsCommitment() {
-        String topic = UUID.randomUUID().toString();
         String groupId = UUID.randomUUID().toString();
 
         sendStrings(KafkaSenderRecord.create(topic, "key", "value1", null));
@@ -452,7 +437,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManual_givenAcknowledgedRecordAheadOfCommit_expectsHonoredProcessingOnResubscription() {
-        String topic = UUID.randomUUID().toString();
         String groupId = UUID.randomUUID().toString();
 
         // All records share the same key so that they are produced to (and consumed from) the same
@@ -515,7 +499,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManual_givenAcknowledgedRecordAheadOfNoCommit_expectsHonoredProcessingOnResubscription() {
-        String topic = UUID.randomUUID().toString();
         String groupId = UUID.randomUUID().toString();
 
         // All records share the same key so that they are produced to (and consumed from) the same
@@ -569,7 +552,6 @@ class KafkaReceiverTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     public void receiveTxManual_givenCommitmentBatchTriggering_expectsTransactionExecution(boolean commitlessOffsets) {
-        String topic = UUID.randomUUID().toString();
         String groupId = UUID.randomUUID().toString();
         int partition = 0;
 
@@ -610,7 +592,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveTxManual_givenCommitmentPeriodTriggering_expectsTransactionExecution() {
-        String topic = UUID.randomUUID().toString();
         String groupId = UUID.randomUUID().toString();
         int partition = 0;
 
@@ -657,7 +638,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveTxManual_givenAbortionTriggering_expectsTransactionExecution() {
-        String topic = UUID.randomUUID().toString();
         String groupId = UUID.randomUUID().toString();
         int partition = 0;
 
@@ -685,7 +665,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManualInRanges_givenEarliestToLatestRange_expectsConsumptionOfAllData() {
-        String topic = UUID.randomUUID().toString();
         Set<Long> producedValues = sendLongs(
                 createRandomLongValues(1000, Collectors.toSet()),
                 value -> KafkaSenderRecord.create(topic, value, value, value));
@@ -698,7 +677,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManualInRanges_givenSingletonEarliestCriteria_expectsConsumptionOfEarliestRecord() {
-        String topic = UUID.randomUUID().toString();
         List<Long> producedValues = sendLongs(
                 createRandomLongValues(4, Collectors.toList()),
                 value -> KafkaSenderRecord.create(topic, 0, value, value, value));
@@ -710,7 +688,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManualInRanges_givenSingletonLatestCriteria_expectsConsumptionOfLatestRecord() {
-        String topic = UUID.randomUUID().toString();
         List<Long> producedValues = sendLongs(
                 createRandomLongValues(4, Collectors.toList()),
                 value -> KafkaSenderRecord.create(topic, 0, value, value, value));
@@ -722,7 +699,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManualInRanges_givenSingletonRawOffsetCriteria_expectsConsumptionOfRecordAtOffset() {
-        String topic = UUID.randomUUID().toString();
         List<Long> producedValues = sendLongs(
                 createRandomLongValues(4, Collectors.toList()),
                 value -> KafkaSenderRecord.create(topic, 0, value, value, value));
@@ -734,7 +710,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManualInRanges_givenRawOffsetRanges_expectsConsumptionOfRecordsInOffsetRange() {
-        String topic = UUID.randomUUID().toString();
         List<Long> producedValues = sendLongs(
                 createRandomLongValues(4, Collectors.toList()),
                 value -> KafkaSenderRecord.create(topic, 0, value, value, value));
@@ -755,7 +730,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManualInRanges_givenSingletonTimestampCriteria_expectsConsumptionOfRecordAtTimestamp() {
-        String topic = UUID.randomUUID().toString();
         long now = System.currentTimeMillis();
         List<Long> producedTimestamps = sendLongs(
                 IntStream.range(0, 3).mapToObj(index -> now + (index * 2L)).collect(Collectors.toList()),
@@ -769,7 +743,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManualInRanges_givenTimestampRanges_expectsConsumptionOfRecordsInTimestampRange() {
-        String topic = UUID.randomUUID().toString();
         long now = System.currentTimeMillis();
         List<Long> producedTimestamps = sendLongs(
                 IntStream.range(0, 3).mapToObj(index -> now + (index * 2L)).collect(Collectors.toList()),
@@ -815,7 +788,7 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManualInRanges_givenCriteriaBasedOnConsumerGroup_expects() {
-        TopicPartition topicPartition = new TopicPartition(UUID.randomUUID().toString(), 0);
+        TopicPartition topicPartition = new TopicPartition(topic, 0);
         String groupId = UUID.randomUUID().toString();
         List<Long> producedValues = sendLongs(
                 createRandomLongValues(4, Collectors.toList()),
@@ -841,7 +814,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManualInRanges_givenConsecutiveConsumerGroupEarliestToLatestRanges_expectsResumption() {
-        String topic = UUID.randomUUID().toString();
         String groupId = UUID.randomUUID().toString();
         Set<Long> firstValues = sendLongs(
                 createRandomLongValues(10, Collectors.toSet()),
@@ -868,7 +840,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManualInRanges_givenRangesOverASinglePartition_expectsConsumptionOfRecordsInRangeOnPartition() {
-        String topic = UUID.randomUUID().toString();
         List<Long> producedValues = sendLongs(
                 LongStream.range(0, 6).boxed().collect(Collectors.toList()),
                 value -> KafkaSenderRecord.create(topic, (int) (value / 3), value, value, value));
@@ -887,7 +858,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManualInRanges_givenStartingOffsetRangeProvider_expectsResumptionOfConsumption() {
-        String topic = UUID.randomUUID().toString();
         List<Long> producedValues = sendLongs(
                 LongStream.range(0, 6).boxed().collect(Collectors.toList()),
                 value -> KafkaSenderRecord.create(topic, (int) (value / 3), value, value, value));
@@ -900,7 +870,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManualInRanges_givenRawOffsetsInSinglePartition_expectsConsumptionOfRecordsInRawOffsetRange() {
-        String topic = UUID.randomUUID().toString();
         List<Long> producedValues = sendLongs(
                 LongStream.range(0, 6).boxed().collect(Collectors.toList()),
                 value -> KafkaSenderRecord.create(topic, (int) (value / 3), value, value, value));
@@ -913,7 +882,6 @@ class KafkaReceiverTest {
 
     @Test
     public void receiveManualInRanges_givenLackOfAcknowledgementWithinGracePeriod_expectsTimeoutException() {
-        String topic = UUID.randomUUID().toString();
         List<Long> producedValues = sendLongs(
                 LongStream.range(0, 1).boxed().collect(Collectors.toList()),
                 value -> KafkaSenderRecord.create(topic, (int) (value / 3), value, value, value));

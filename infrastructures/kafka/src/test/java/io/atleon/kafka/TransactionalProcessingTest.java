@@ -27,12 +27,15 @@ class TransactionalProcessingTest {
     @AutoClose("stop")
     private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
+    private static final KafkaTestSupport KAFKA_TEST_SUPPORT = new KafkaTestSupport(KAFKA_NODE);
+
+    private final String inputTopic = KAFKA_TEST_SUPPORT.createRandomTopic();
+
+    private final String outputTopic = KAFKA_TEST_SUPPORT.createRandomTopic();
+
     @Test
     public void process_givenSuccessfulProcessing_expectsSubsequentContinuation() {
-        // Create topics and test data
-        String inputTopic = UUID.randomUUID().toString();
-        String outputTopic = UUID.randomUUID().toString();
-
+        // Create test data
         KafkaSenderRecord<String, String, Object> senderRecord1 =
                 KafkaSenderRecord.create(inputTopic, "key", "value1", null);
         KafkaSenderRecord<String, String, Object> senderRecord2 =
@@ -92,10 +95,7 @@ class TransactionalProcessingTest {
 
     @Test
     public void process_givenFailedProcessing_expectsReprocessing() {
-        // Create topics and test data
-        String inputTopic = UUID.randomUUID().toString();
-        String outputTopic = UUID.randomUUID().toString();
-
+        // Create test data
         KafkaSenderRecord<String, String, Object> senderRecord1 =
                 KafkaSenderRecord.create(inputTopic, "key", "value1", null);
         KafkaSenderRecord<String, String, Object> senderRecord2 =

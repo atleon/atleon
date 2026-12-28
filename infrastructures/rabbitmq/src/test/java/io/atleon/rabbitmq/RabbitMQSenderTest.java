@@ -34,11 +34,11 @@ class RabbitMQSenderTest {
 
     private static final RabbitMQTestSupport RABBIT_MQ_TEST_SUPPORT = new RabbitMQTestSupport(AMQP_NODE);
 
-    private final String exchange = RABBIT_MQ_TEST_SUPPORT.createRandomDirectExchange();
-
     private final String queue = RABBIT_MQ_TEST_SUPPORT.createRandomQueue();
 
-    private final String routingKey = RABBIT_MQ_TEST_SUPPORT.bind(exchange, queue);
+    private final String exchange = RABBIT_MQ_TEST_SUPPORT.createRandomDirectExchange();
+
+    private final String routingKey = RABBIT_MQ_TEST_SUPPORT.bindWithRandomRoutingKey(queue, exchange);
 
     @Test
     public void send_givenSuccessfulSend_expectsProducedMessages() throws IOException {

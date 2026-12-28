@@ -19,10 +19,12 @@ public class AloProcessingTest {
 
     private final String queue = RABBIT_MQ_TEST_SUPPORT.createRandomQueue();
 
+    @AutoClose
+    private final AloRabbitMQSender<String> sender = AloRabbitMQSender.create(RABBIT_MQ_TEST_SUPPORT.configSource());
+
     @Test
     public void acknowledgedDataIsNotRepublished() {
-        AloRabbitMQSender.create(RABBIT_MQ_TEST_SUPPORT.configSource())
-                .sendBodies(Mono.just("DATA"), DefaultRabbitMQMessageCreator.minimalBasicToDefaultExchange(queue))
+        sender.sendBodies(Mono.just("DATA"), DefaultRabbitMQMessageCreator.minimalBasicToDefaultExchange(queue))
                 .then()
                 .block();
 
@@ -44,8 +46,7 @@ public class AloProcessingTest {
 
     @Test
     public void unacknowledgedDataIsRepublished() {
-        AloRabbitMQSender.create(RABBIT_MQ_TEST_SUPPORT.configSource())
-                .sendBodies(Mono.just("DATA"), DefaultRabbitMQMessageCreator.minimalBasicToDefaultExchange(queue))
+        sender.sendBodies(Mono.just("DATA"), DefaultRabbitMQMessageCreator.minimalBasicToDefaultExchange(queue))
                 .then()
                 .block();
 
@@ -66,8 +67,7 @@ public class AloProcessingTest {
 
     @Test
     public void nacknowledgedDataIsRepublished() {
-        AloRabbitMQSender.create(RABBIT_MQ_TEST_SUPPORT.configSource())
-                .sendBodies(
+        sender.sendBodies(
                         Flux.just("DATA1", "DATA2", "DATA3"),
                         DefaultRabbitMQMessageCreator.minimalBasicToDefaultExchange(queue))
                 .then()

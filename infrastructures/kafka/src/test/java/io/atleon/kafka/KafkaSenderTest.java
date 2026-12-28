@@ -36,6 +36,10 @@ class KafkaSenderTest {
     @AutoClose("stop")
     private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start();
 
+    private static final KafkaTestSupport KAFKA_TEST_SUPPORT = new KafkaTestSupport(KAFKA_NODE);
+
+    private final String topic = KAFKA_TEST_SUPPORT.createRandomTopic();
+
     @Test
     public void send_givenDownstreamContext_expectsPropagationToUpstream() {
         KafkaSenderOptions<String, String> senderOptions = KafkaSenderOptions.<String, String>newBuilder()
@@ -59,7 +63,6 @@ class KafkaSenderTest {
 
     @Test
     public void send_givenSuccessfulSend_expectsProducedRecord() {
-        String topic = UUID.randomUUID().toString();
         int partition = 0;
 
         KafkaSenderRecord<String, String, Object> senderRecord =
@@ -79,7 +82,6 @@ class KafkaSenderTest {
 
     @Test
     public void send_givenFailedSend_expectsSubsequentRecordsToNotBeProduced() {
-        String topic = UUID.randomUUID().toString();
         int partition = 0;
 
         KafkaSenderRecord<String, String, Object> senderRecord1 =
@@ -95,11 +97,11 @@ class KafkaSenderTest {
                 .producerProperties(newProducerProperties())
                 .build();
         KafkaSender<String, String> sender = KafkaSender.create(senderOptions);
-
-        assertThrows(SerializationException.class, () -> Flux.just(senderRecord1, senderRecord2, senderRecord3)
+        Mono<Void> senderResults = Flux.just(senderRecord1, senderRecord2, senderRecord3)
                 .as(sender::send)
-                .then()
-                .block());
+                .then();
+
+        assertThrows(SerializationException.class, senderResults::block);
 
         sender.close();
         producerListener.closed().then(Mono.delay(Duration.ofSeconds(1))).block();
@@ -109,7 +111,6 @@ class KafkaSenderTest {
 
     @Test
     public void send_givenManyProducedRecords_expectsCorrectUpstreamRequestCount() throws Exception {
-        String topic = UUID.randomUUID().toString();
         int maxInFlight = 16;
         int numRecords = 100;
 
@@ -138,7 +139,6 @@ class KafkaSenderTest {
 
     @Test
     public void sendDelayError_givenFailedSend_expectsSubsequentRecordsToBeProduced() {
-        String topic = UUID.randomUUID().toString();
         int partition = 0;
 
         KafkaSenderRecord<String, String, Object> senderRecord1 =
@@ -152,18 +152,18 @@ class KafkaSenderTest {
                 .producerProperties(newProducerProperties())
                 .build();
         KafkaSender<String, String> sender = KafkaSender.create(senderOptions);
-
-        assertThrows(SerializationException.class, () -> Flux.just(senderRecord1, senderRecord2, senderRecord3)
+        Mono<Void> senderResults = Flux.just(senderRecord1, senderRecord2, senderRecord3)
                 .as(sender::sendDelayError)
-                .then()
-                .block());
+                .doFinally(__ -> sender.close())
+                .then();
+
+        assertThrows(SerializationException.class, senderResults::block);
 
         assertEquals(2, countRecords(topic, partition));
     }
 
     @Test
     public void sendDelegateError_givenFailedSend_expectsSendResultsToReflectErrors() {
-        String topic = UUID.randomUUID().toString();
         int partition = 0;
 
         KafkaSenderRecord<String, String, Boolean> senderRecord1 =
@@ -181,6 +181,7 @@ class KafkaSenderTest {
         Map<Boolean, List<KafkaSenderResult<Boolean>>> results = Flux.just(senderRecord1, senderRecord2, senderRecord3)
                 .as(sender::sendDelegateError)
                 .collect(Collectors.partitioningBy(KafkaSenderResult::correlationMetadata))
+                .doFinally(__ -> sender.close())
                 .block();
 
         assertEquals(2, results.get(false).size());
@@ -195,7 +196,6 @@ class KafkaSenderTest {
 
     @Test
     public void sendTransactional_givenSuccessfulSend_expectsProducedRecord() {
-        String topic = UUID.randomUUID().toString();
         int partition = 0;
 
         Flux<KafkaSenderRecord<String, String, Object>> senderRecords =
@@ -222,7 +222,6 @@ class KafkaSenderTest {
 
     @Test
     public void sendTransactional_givenFailedSend_expectsAbortedProduction() {
-        String topic = UUID.randomUUID().toString();
         int partition = 0;
 
         Flux<KafkaSenderRecord<String, String, Object>> senderRecords = Flux.just(

@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
@@ -40,7 +41,7 @@ class KafkaBoundedReceiverTest {
 
     private final String topic = KAFKA_TEST_SUPPORT.createRandomTopic();
 
-    private final String groupId = KafkaBoundedReceiverTest.class.getSimpleName();
+    private final String groupId = KafkaBoundedReceiverTest.class.getSimpleName() + UUID.randomUUID();
 
     @Test
     public void allDataCurrentlyOnATopicCanBeConsumed() {

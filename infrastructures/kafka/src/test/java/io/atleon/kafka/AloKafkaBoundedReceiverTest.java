@@ -34,9 +34,12 @@ class AloKafkaBoundedReceiverTest {
     @AutoClose("stop")
     private static final EmbeddedKafkaNode KAFKA_NODE = EmbeddedKafkaNode.start(it -> it.numPartitions(2));
 
+    private static final KafkaTestSupport KAFKA_TEST_SUPPORT = new KafkaTestSupport(KAFKA_NODE);
+
+    private final String topic = KAFKA_TEST_SUPPORT.createRandomTopic();
+
     @Test
     public void receiveAloRecordsUpTo_givenEarliestToLatestReception_expectsSnapshot() {
-        String topic = UUID.randomUUID().toString();
         String groupId = AloKafkaBoundedReceiverTest.class.getSimpleName() + UUID.randomUUID();
 
         List<Long> producedValues = produceRecordsFromValues(
@@ -52,7 +55,6 @@ class AloKafkaBoundedReceiverTest {
 
     @Test
     public void receiveAloRecordsUpTo_givenLatestReceptionAndGroupHasNotBeenUsed_expectsNoReception() {
-        String topic = UUID.randomUUID().toString();
         String groupId = AloKafkaBoundedReceiverTest.class.getSimpleName() + UUID.randomUUID();
 
         produceRecordsFromValues(
@@ -71,7 +73,6 @@ class AloKafkaBoundedReceiverTest {
 
     @Test
     public void receiveAloRecordsUpTo_givenEarliestToLatestAfterGroupHasBeenUsed_expectsNoRepeatedReception() {
-        String topic = UUID.randomUUID().toString();
         String groupId = AloKafkaBoundedReceiverTest.class.getSimpleName() + UUID.randomUUID();
 
         List<Long> producedValues = produceRecordsFromValues(
@@ -90,7 +91,6 @@ class AloKafkaBoundedReceiverTest {
 
     @Test
     public void receiveAloRecordsUpTo_givenEarliestToLatestAfterNoCommittedPriorUsage_expectsSnapshot() {
-        String topic = UUID.randomUUID().toString();
         String groupId = AloKafkaBoundedReceiverTest.class.getSimpleName() + UUID.randomUUID();
 
         List<Long> producedValues = produceRecordsFromValues(

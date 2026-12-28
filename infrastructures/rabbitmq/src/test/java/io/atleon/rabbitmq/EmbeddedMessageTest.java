@@ -20,12 +20,14 @@ class EmbeddedMessageTest {
 
     private final String queue = RABBIT_MQ_TEST_SUPPORT.createRandomQueue();
 
+    @AutoClose
+    private final AloRabbitMQSender<String> sender = AloRabbitMQSender.create(RABBIT_MQ_TEST_SUPPORT.configSource());
+
     @Test
     public void consumedMessagesMatchSent() {
         String body = UUID.randomUUID().toString();
 
-        AloRabbitMQSender.<String>create(RABBIT_MQ_TEST_SUPPORT.configSource())
-                .sendBodies(Mono.just(body), DefaultRabbitMQMessageCreator.minimalBasicToDefaultExchange(queue))
+        sender.sendBodies(Mono.just(body), DefaultRabbitMQMessageCreator.minimalBasicToDefaultExchange(queue))
                 .then()
                 .block();
 
