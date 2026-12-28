@@ -1,9 +1,13 @@
 package io.atleon.aws.testcontainers;
 
+import io.atleon.aws.util.AwsConfig;
+import io.atleon.aws.util.SdkConfig;
 import org.testcontainers.containers.localstack.LocalStackContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Extension of {@link LocalStackContainer} that is a bit more convenient to use when testing
@@ -23,6 +27,17 @@ public class AtleonLocalStackContainer extends LocalStackContainer {
         AtleonLocalStackContainer container = new AtleonLocalStackContainer();
         container.start();
         return container;
+    }
+
+    public Map<String, Object> clientProperties() {
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put(AwsConfig.CREDENTIALS_PROVIDER_TYPE_CONFIG, AwsConfig.CREDENTIALS_PROVIDER_TYPE_STATIC);
+        properties.put(AwsConfig.CREDENTIALS_ACCESS_KEY_ID_CONFIG, getAccessKey());
+        properties.put(AwsConfig.CREDENTIALS_SECRET_ACCESS_KEY_CONFIG, getSecretKey());
+        properties.put(AwsConfig.REGION_CONFIG, getRegion());
+        properties.put(SdkConfig.SNS_ENDPOINT_OVERRIDE_CONFIG, getSnsEndpointOverride());
+        properties.put(SdkConfig.SQS_ENDPOINT_OVERRIDE_CONFIG, getSqsEndpointOverride());
+        return properties;
     }
 
     public URI getSnsEndpointOverride() {
