@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [0.50.0]
+atleon `0.50.0` is a beta release containing updates outlined below
+
+### Additions
+* [#648] Kafka/RabbitMQ: Added `EmbeddedKafkaNode` and `EmbeddedAmqpNode` with configurable options, automatic port allocation, and explicit start/stop lifecycle for tests and demos. Deprecated `EmbeddedKafka`, `EmbeddedKafkaConfig`, `EmbeddedAmqp`, and `EmbeddedAmqpConfig` in favor of the new node APIs. Updated tests and demos to start and stop their own embedded nodes, and consolidated reusable test support.
+
+### Updates
+* [#647] Updated dependency versions: Kafka 4.2.2, Confluent 8.2.5, AWS SDK 2.46.0, Reactor 3.8.7, Kotlin 2.2.21, Spring 7.0.11, and Spring Boot 4.0.10; Upgraded the LocalStack image used by `AtleonLocalStackContainer` from 0.14.5 to 4.14.0
+
+### Fixes
+* [#650] SQS: Avoid treating successful batch delete and visibility-change responses with empty failure lists as errors
+
 # [0.49.0]
 atleon `0.49.0` is a beta release containing updates outlined below
 
