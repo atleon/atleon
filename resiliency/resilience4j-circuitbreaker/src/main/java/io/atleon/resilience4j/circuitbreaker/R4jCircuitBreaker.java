@@ -70,9 +70,9 @@ public final class R4jCircuitBreaker implements ReactiveCircuitBreaker {
         private final Flux<State> currentStates;
 
         public ReactiveState(CircuitBreaker circuitBreaker) {
-            var sink = Sinks.unsafe().many().replay().<State>latest();
-            this.currentStateQueue = SerialQueue.on(sink);
-            this.currentStates = sink.asFlux();
+            var currentStateSink = Sinks.unsafe().many().replay().<State>latest();
+            this.currentStateQueue = SerialQueue.on(currentStateSink);
+            this.currentStates = currentStateSink.asFlux();
             circuitBreaker
                     .getEventPublisher()
                     .onStateTransition(__ -> emitCurrentState(circuitBreaker))

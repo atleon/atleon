@@ -19,6 +19,10 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+/**
+ * @deprecated To be removed with legacy bounded consumption deprecation
+ */
+@Deprecated
 final class RecordRange {
 
     private final TopicPartition topicPartition;

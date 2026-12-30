@@ -28,6 +28,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -42,6 +43,7 @@ import java.util.stream.LongStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
@@ -663,16 +665,78 @@ class KafkaReceiverTest {
         verify(txManager, timeout(1000).times(1)).abort();
     }
 
-    @Test
-    public void receiveManualInRanges_givenEarliestToLatestRange_expectsConsumptionOfAllData() {
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1000})
+    public void receiveManualInRanges_givenEarliestToLatestRange_expectsConsumptionOfAllData(int count) {
         Set<Long> producedValues = sendLongs(
-                createRandomLongValues(1000, Collectors.toSet()),
+                createRandomLongValues(count, Collectors.toSet()),
                 value -> KafkaSenderRecord.create(topic, value, value, value));
 
         OffsetRange offsetRange = OffsetCriteria.earliest().to(OffsetCriteria.latest());
         Set<Long> result = receiveLongValues(topic, offsetRange, Collectors.toSet());
 
         assertEquals(producedValues, result);
+    }
+
+    @Test
+    public void receiveManualInRanges_givenUsageOfArbitraryConsumerGroupCriteria_expectsException() {
+        String randomConsumerGroup = UUID.randomUUID().toString();
+
+        var randomConsumerGroupCriteria = OffsetCriteria.consumerGroup(randomConsumerGroup, null);
+        var noneOffsetResetCriteria = OffsetCriteria.consumerGroup(null, OffsetResetStrategy.NONE);
+        var nonArbitraryResetCriteria = OffsetCriteria.consumerGroup("test", OffsetResetStrategy.LATEST);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> receiveLongValues(topic, randomConsumerGroupCriteria.asRange(), Collectors.toSet()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> receiveLongValues(topic, noneOffsetResetCriteria.asRange(), Collectors.toSet()));
+        assertTrue(receiveLongValues(topic, nonArbitraryResetCriteria.asRange(), Collectors.toSet())
+                .isEmpty());
+    }
+
+    @Test
+    public void receiveManualInRanges_givenNoSelectedPartitions_expectsEmptyCompletion() {
+        sendLongs(List.of(1L), value -> KafkaSenderRecord.create(topic, 0, value, value, value));
+
+        ConsumerListener.Closure closureListener = ConsumerListener.closure();
+        KafkaReceiverOptions<Long, Long> receiverOptions = newLongReceiverOptionsBuilder()
+                .consumerListener(closureListener)
+                .commitlessOffsetTracking()
+                .build();
+        OffsetRangeProvider offsetRangeProvider = __ -> Optional.empty();
+
+        KafkaReceiver.create(receiverOptions)
+                .receiveManualInRanges(Collections.singletonList(topic), offsetRangeProvider)
+                .as(StepVerifier::create)
+                .expectComplete()
+                .verify(Duration.ofSeconds(10));
+
+        assertNull(closureListener.closed().block(Duration.ofSeconds(10)));
+    }
+
+    @Test
+    public void receiveManualInRanges_givenRepeatedSubscription_expectsConsumptionOfAllDataOnEachSubscription() {
+        List<Long> producedValues = sendLongs(
+                LongStream.range(0, 4).boxed().collect(Collectors.toList()),
+                value -> KafkaSenderRecord.create(topic, 0, value, value, value));
+
+        KafkaReceiverOptions<Long, Long> receiverOptions =
+                newLongReceiverOptionsBuilder().commitlessOffsetTracking().build();
+        OffsetRangeProvider offsetRangeProvider = OffsetRangeProvider.earliestToLatestFromAllTopicPartitions();
+        Flux<Long> receivedValues = KafkaReceiver.create(receiverOptions)
+                .receiveManualInRanges(Collections.singletonList(topic), offsetRangeProvider)
+                .doOnNext(KafkaReceiverRecord::acknowledge)
+                .map(KafkaReceiverRecord::value);
+
+        receivedValues
+                .collectList()
+                .repeat(1)
+                .as(StepVerifier::create)
+                .expectNext(producedValues, producedValues)
+                .expectComplete()
+                .verify(Duration.ofSeconds(10));
     }
 
     @Test
@@ -787,32 +851,6 @@ class KafkaReceiverTest {
     }
 
     @Test
-    public void receiveManualInRanges_givenCriteriaBasedOnConsumerGroup_expects() {
-        TopicPartition topicPartition = new TopicPartition(topic, 0);
-        String groupId = UUID.randomUUID().toString();
-        List<Long> producedValues = sendLongs(
-                createRandomLongValues(4, Collectors.toList()),
-                value -> KafkaSenderRecord.create(
-                        topicPartition.topic(), topicPartition.partition(), value, value, value));
-
-        Mono<Void> alterGroupOffsets = Mono.using(
-                () -> ReactiveAdmin.create(newKafkaProperties()),
-                it -> it.alterRawConsumerGroupOffsets(groupId, Collections.singletonMap(topicPartition, 2L)),
-                ReactiveAdmin::close);
-        alterGroupOffsets.block();
-
-        OffsetCriteria consumerGroupCriteria = OffsetCriteria.consumerGroup(groupId, OffsetResetStrategy.EARLIEST);
-
-        assertEquals(
-                producedValues.subList(0, 2),
-                receiveLongValues(
-                        topicPartition.topic(), OffsetCriteria.earliest().to(consumerGroupCriteria)));
-        assertEquals(
-                producedValues.subList(2, 4),
-                receiveLongValues(topicPartition.topic(), consumerGroupCriteria.to(OffsetCriteria.latest())));
-    }
-
-    @Test
     public void receiveManualInRanges_givenConsecutiveConsumerGroupEarliestToLatestRanges_expectsResumption() {
         String groupId = UUID.randomUUID().toString();
         Set<Long> firstValues = sendLongs(
@@ -821,9 +859,9 @@ class KafkaReceiverTest {
 
         KafkaReceiverOptions<Long, Long> receiverOptions = newLongReceiverOptionsBuilder()
                 .consumerProperty(ConsumerConfig.GROUP_ID_CONFIG, groupId)
+                .consumerProperty(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest")
                 .build();
-        OffsetRange offsetRange = OffsetCriteria.consumerGroup(groupId, OffsetResetStrategy.EARLIEST)
-                .to(OffsetCriteria.latest());
+        OffsetRange offsetRange = OffsetCriteria.consumerGroup().to(OffsetCriteria.latest());
         OffsetRangeProvider offsetRangeProvider = OffsetRangeProvider.inOffsetRangeFromAllTopicPartitions(offsetRange);
 
         Set<Long> firstResult = receiveLongValues(receiverOptions, topic, offsetRangeProvider, Collectors.toSet());
@@ -988,6 +1026,7 @@ class KafkaReceiverTest {
     private static KafkaReceiverOptions.Builder<Long, Long> newLongReceiverOptionsBuilder() {
         return KafkaReceiverOptions.<Long, Long>newBuilder()
                 .consumerProperties(newKafkaProperties())
+                .consumerProperty(ConsumerConfig.GROUP_ID_CONFIG, "test")
                 .consumerProperty(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, LongDeserializer.class.getName())
                 .consumerProperty(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, LongDeserializer.class.getName());
     }
