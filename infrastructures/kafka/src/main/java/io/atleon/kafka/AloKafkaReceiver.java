@@ -17,7 +17,6 @@ import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -248,7 +247,7 @@ public class AloKafkaReceiver<K, V> {
      * @return A Publisher of Alo items referencing values extracted from Kafka ConsumerRecords
      */
     public AloFlux<V> receiveAloValues(String topic) {
-        return receiveAloValues(Collections.singletonList(topic));
+        return receiveAloValues(List.of(topic));
     }
 
     /**
@@ -281,7 +280,7 @@ public class AloKafkaReceiver<K, V> {
      * @return A Publisher of Alo items referencing Kafka ConsumerRecords
      */
     public AloFlux<ConsumerRecord<K, V>> receiveAloRecords(String topic) {
-        return receiveAloRecords(Collections.singletonList(topic));
+        return receiveAloRecords(List.of(topic));
     }
 
     /**
@@ -305,6 +304,38 @@ public class AloKafkaReceiver<K, V> {
      */
     public AloFlux<ConsumerRecord<K, V>> receiveAloRecords(Pattern topicsPattern) {
         ReceptionFactory<K, V> receptionFactory = ReceptionFactory.topicsPattern(topicsPattern);
+        return configSource.create().flatMapMany(receptionFactory::receive).as(AloFlux::wrap);
+    }
+
+    /**
+     * Creates a finite {@link AloFlux} of Kafka {@link ConsumerRecord}s from the configured
+     * consumer group's position through the supplied inclusive upper bound.
+     *
+     * @param topic        The topic to consume from
+     * @param maxInclusive Where consumption should stop
+     * @return A finite AloFlux of Kafka ConsumerRecords
+     * @see #receiveAloRecordsUpTo(Collection, OffsetCriteria)
+     */
+    public AloFlux<ConsumerRecord<K, V>> receiveAloRecordsUpTo(String topic, OffsetCriteria maxInclusive) {
+        return receiveAloRecordsUpTo(List.of(topic), maxInclusive);
+    }
+
+    /**
+     * Creates a finite {@link AloFlux} of Kafka {@link ConsumerRecord}s from the configured
+     * consumer group's position through the supplied inclusive upper bound in each
+     * {@link TopicPartition}.
+     * <p>
+     * Offsets become eligible for commitment as records and all preceding received records in the
+     * same partition are acknowledged. Eligible offsets are committed periodically and on
+     * reception termination. Records from subsequent partitions may be received while records from
+     * earlier partitions remain unacknowledged or uncommitted.
+     *
+     * @param topics       The topics to consume from
+     * @param maxInclusive Where consumption should stop
+     * @return A finite AloFlux of Kafka ConsumerRecords
+     */
+    public AloFlux<ConsumerRecord<K, V>> receiveAloRecordsUpTo(Collection<String> topics, OffsetCriteria maxInclusive) {
+        ReceptionFactory<K, V> receptionFactory = ReceptionFactory.topicsUpTo(topics, maxInclusive);
         return configSource.create().flatMapMany(receptionFactory::receive).as(AloFlux::wrap);
     }
 
@@ -334,7 +365,7 @@ public class AloKafkaReceiver<K, V> {
      */
     public AloFlux<ConsumerRecord<K, V>> receivePrioritizedAloRecords(
             String topic, ReceptionPrioritization prioritization) {
-        return receivePrioritizedAloRecords(Collections.singleton(topic), prioritization, Defaults.PREFETCH);
+        return receivePrioritizedAloRecords(List.of(topic), prioritization, Defaults.PREFETCH);
     }
 
     /**
@@ -424,6 +455,12 @@ public class AloKafkaReceiver<K, V> {
 
         public static <K, V> ReceptionFactory<K, V> topicsPattern(Pattern topicsPattern) {
             return new ReceptionFactory<>(receiver -> receiver.receiveManual(topicsPattern));
+        }
+
+        public static <K, V> ReceptionFactory<K, V> topicsUpTo(Collection<String> topics, OffsetCriteria maxInclusive) {
+            var offsetRange = OffsetCriteria.consumerGroup().to(maxInclusive);
+            var offsetRangeProvider = OffsetRangeProvider.inOffsetRangeFromAllTopicPartitions(offsetRange);
+            return new ReceptionFactory<>(receiver -> receiver.receiveManualInRanges(topics, offsetRangeProvider));
         }
 
         @SuppressWarnings("unchecked")

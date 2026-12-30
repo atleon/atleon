@@ -4,7 +4,7 @@ import io.atleon.core.Alo;
 import io.atleon.kafka.embedded.EmbeddedKafkaNode;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.clients.consumer.OffsetResetStrategy;
+import org.apache.kafka.clients.consumer.NoOffsetForPartitionException;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AloKafkaBoundedReceiverTest {
@@ -47,8 +48,7 @@ class AloKafkaBoundedReceiverTest {
                 createRandomLongValues(1, Collectors.toList()),
                 value -> new ProducerRecord<>(topic, 0, value, value));
 
-        List<Long> result =
-                receiveAloValuesAsLongs(topic, groupId, OffsetResetStrategy.EARLIEST, OffsetCriteria.latest());
+        List<Long> result = receiveAloValuesAsLongs(topic, groupId, "earliest", OffsetCriteria.latest());
 
         assertEquals(producedValues, result);
     }
@@ -62,13 +62,11 @@ class AloKafkaBoundedReceiverTest {
                 createRandomLongValues(4, Collectors.toList()),
                 value -> new ProducerRecord<>(topic, 0, value, value));
 
-        List<Long> noneToLatest =
-                receiveAloValuesAsLongs(topic, groupId, OffsetResetStrategy.NONE, OffsetCriteria.latest());
-        List<Long> latestToLatest =
-                receiveAloValuesAsLongs(topic, groupId, OffsetResetStrategy.LATEST, OffsetCriteria.latest());
-
-        assertTrue(noneToLatest.isEmpty());
-        assertTrue(latestToLatest.isEmpty());
+        assertThrows(
+                NoOffsetForPartitionException.class,
+                () -> receiveAloValuesAsLongs(topic, groupId, "none", OffsetCriteria.latest()));
+        assertTrue(receiveAloValuesAsLongs(topic, groupId, "latest", OffsetCriteria.latest())
+                .isEmpty());
     }
 
     @Test
@@ -80,10 +78,8 @@ class AloKafkaBoundedReceiverTest {
                 createRandomLongValues(4, Collectors.toList()),
                 value -> new ProducerRecord<>(topic, 0, value, value));
 
-        List<Long> firstResult =
-                receiveAloValuesAsLongs(topic, groupId, OffsetResetStrategy.EARLIEST, OffsetCriteria.latest());
-        List<Long> secondResult =
-                receiveAloValuesAsLongs(topic, groupId, OffsetResetStrategy.EARLIEST, OffsetCriteria.latest());
+        List<Long> firstResult = receiveAloValuesAsLongs(topic, groupId, "earliest", OffsetCriteria.latest());
+        List<Long> secondResult = receiveAloValuesAsLongs(topic, groupId, "earliest", OffsetCriteria.latest());
 
         assertEquals(producedValues, firstResult);
         assertTrue(secondResult.isEmpty());
@@ -98,19 +94,15 @@ class AloKafkaBoundedReceiverTest {
                 createRandomLongValues(1, Collectors.toList()),
                 value -> new ProducerRecord<>(topic, 1, value, value));
 
-        List<Long> noneToLatest =
-                receiveAloValuesAsLongs(topic, groupId, OffsetResetStrategy.NONE, OffsetCriteria.latest());
-        List<Long> earliestToLatest =
-                receiveAloValuesAsLongs(topic, groupId, OffsetResetStrategy.EARLIEST, OffsetCriteria.latest());
+        List<Long> result = receiveAloValuesAsLongs(topic, groupId, "earliest", OffsetCriteria.latest());
 
-        assertTrue(noneToLatest.isEmpty());
-        assertEquals(producedValues, earliestToLatest);
+        assertEquals(producedValues, result);
     }
 
     private List<Long> receiveAloValuesAsLongs(
-            String topic, String groupId, OffsetResetStrategy resetStrategy, OffsetCriteria maxInclusive) {
+            String topic, String groupId, String offsetResetStrategy, OffsetCriteria maxInclusive) {
         return newConsumerConfigSource(groupId, ByteArrayDeserializer.class, LongDeserializer.class)
-                .with(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, resetStrategy.toString())
+                .with(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, offsetResetStrategy)
                 .as(AloKafkaBoundedReceiver::<Object, Long>create)
                 .receiveAloRecordsUpTo(topic, maxInclusive)
                 .consumeAloAndGet(Alo::acknowledge)

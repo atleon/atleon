@@ -1,21 +1,11 @@
 package io.atleon.kafka;
 
-import io.atleon.core.Alo;
 import io.atleon.core.AloFlux;
-import io.atleon.core.ComposedAlo;
-import io.atleon.util.Consuming;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 import org.apache.kafka.common.TopicPartition;
-import reactor.core.publisher.Flux;
-import reactor.core.publisher.Sinks;
 
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
-import java.util.Locale;
-import java.util.Map;
 
 /**
  * Receiver of Kafka Records where the number of Records consumed is finite, and based on the
@@ -25,13 +15,16 @@ import java.util.Map;
  * - Periodically triggering "at-least-once" consumption of data
  * - Consuming data that has not yet been consumed by a group
  * <p>
- * Offsets are committed after the consumption of each range of records from a Topic-Partition has
- * been fully acknowledged. Each range must be fully acknowledged before the next range is
- * received.
+ * Offsets become eligible for commitment as records and all preceding received records in the
+ * same Topic-Partition are acknowledged. Eligible offsets are committed periodically and on
+ * reception termination. Records from subsequent Topic-Partitions may be received while records
+ * from earlier Topic-Partitions remain unacknowledged or uncommitted.
  *
  * @param <K> inbound record key type
  * @param <V> inbound record value type
+ * @deprecated Use {@link AloKafkaReceiver#receiveAloRecordsUpTo(Collection, OffsetCriteria)}
  */
+@Deprecated
 public class AloKafkaBoundedReceiver<K, V> {
 
     private final KafkaConfigSource configSource;
@@ -45,9 +38,10 @@ public class AloKafkaBoundedReceiver<K, V> {
     }
 
     /**
-     * Creates a finite {@link AloFlux} of Kafka {@link ConsumerRecord}s and commits offsets for
-     * the configured consumer group after finite consumption of each {@link TopicPartition} has
-     * been fully acknowledged.
+     * Creates a finite {@link AloFlux} of Kafka {@link ConsumerRecord}s for the configured consumer
+     * group, with offsets committed according to acknowledgement progress within each
+     * {@link TopicPartition}. Reception may advance to subsequent partitions before earlier
+     * partitions are fully acknowledged or committed.
      *
      * @param topic        The topic to subscribe to
      * @param maxInclusive Where consumption should stop
@@ -58,60 +52,16 @@ public class AloKafkaBoundedReceiver<K, V> {
     }
 
     /**
-     * Creates a finite {@link AloFlux} of Kafka {@link ConsumerRecord}s and commits offsets for
-     * the configured consumer group after finite consumption of each {@link TopicPartition} has
-     * been fully acknowledged.
+     * Creates a finite {@link AloFlux} of Kafka {@link ConsumerRecord}s for the configured consumer
+     * group, with offsets committed according to acknowledgement progress within each
+     * {@link TopicPartition}. Reception may advance to subsequent partitions before earlier
+     * partitions are fully acknowledged or committed.
      *
      * @param topics       The topics to subscribe to
      * @param maxInclusive Where consumption should stop
      * @return An {@link AloFlux} of Kafka ConsumerRecords
      */
     public AloFlux<ConsumerRecord<K, V>> receiveAloRecordsUpTo(Collection<String> topics, OffsetCriteria maxInclusive) {
-        return configSource
-                .create()
-                .flatMapMany(it -> receiveAloRecordsUpTo(it, topics, maxInclusive))
-                .as(AloFlux::wrap);
-    }
-
-    private Flux<Alo<ConsumerRecord<K, V>>> receiveAloRecordsUpTo(
-            KafkaConfig config, Collection<String> topics, OffsetCriteria maxInclusive) {
-        return Flux.using(
-                () -> ReactiveAdmin.create(config.nativeProperties()),
-                it -> receiveAndCommitRecordsInRange(it, config, topics, maxInclusive),
-                ReactiveAdmin::close);
-    }
-
-    private Flux<Alo<ConsumerRecord<K, V>>> receiveAndCommitRecordsInRange(
-            ReactiveAdmin admin, KafkaConfig config, Collection<String> topics, OffsetCriteria maxInclusive) {
-        String groupId = config.loadString(ConsumerConfig.GROUP_ID_CONFIG)
-                .orElseThrow(() -> new IllegalArgumentException("Must provide Consumer Group ID"));
-        OffsetResetStrategy resetStrategy = config.loadString(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG)
-                .map(it -> OffsetResetStrategy.valueOf(it.toUpperCase(Locale.ROOT)))
-                .orElse(OffsetResetStrategy.LATEST); // Same default as Kafka Consumer Config
-        return admin.listTopicPartitions(topics)
-                .collectList()
-                .flatMapMany(it -> admin.listTopicPartitionGroupOffsets(groupId, resetStrategy, it))
-                .collectMap(
-                        TopicPartitionGroupOffsets::topicPartition, it -> toOffsetRange(it.groupOffset(), maxInclusive))
-                .flatMapMany(it -> RecordRange.list(admin, it))
-                .filter(RecordRange::hasNonNegativeLength)
-                .sort(Comparator.comparing(RecordRange::topicPartition, KafkaComparators.topicThenPartition()))
-                .concatMap(it -> receiveAndCommitRecordsInRange(admin, groupId, it));
-    }
-
-    private AloFlux<ConsumerRecord<K, V>> receiveAndCommitRecordsInRange(
-            ReactiveAdmin admin, String groupId, RecordRange recordRange) {
-        Map<TopicPartition, Long> offsetsToCommit =
-                Collections.singletonMap(recordRange.topicPartition(), recordRange.maxInclusive() + 1);
-        Sinks.Empty<Alo<ConsumerRecord<K, V>>> termination = Sinks.empty();
-        Runnable acknowledger = () -> admin.alterRawConsumerGroupOffsets(groupId, offsetsToCommit)
-                .subscribe(Consuming.noOp(), termination::tryEmitError, termination::tryEmitEmpty);
-        return AloFlux.just(new ComposedAlo<>(recordRange, acknowledger, termination::tryEmitError))
-                .concatMap(KafkaBoundedReceiver.<K, V>create(configSource)::receiveRecordsInRange)
-                .transform(it -> it.unwrap().mergeWith(termination.asMono()));
-    }
-
-    private static OffsetRange toOffsetRange(long rawMinInclusive, OffsetCriteria maxInclusive) {
-        return OffsetCriteria.raw(rawMinInclusive).to(maxInclusive);
+        return AloKafkaReceiver.<K, V>create(configSource).receiveAloRecordsUpTo(topics, maxInclusive);
     }
 }

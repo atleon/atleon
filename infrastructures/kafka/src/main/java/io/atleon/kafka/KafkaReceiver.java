@@ -10,10 +10,7 @@ import reactor.core.publisher.SignalType;
 import reactor.core.scheduler.Scheduler;
 
 import java.util.Collection;
-import java.util.Comparator;
-import java.util.List;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
  * A reactive receiver of Kafka {@link ConsumerRecord records}, which may be wrapped as
@@ -311,48 +308,46 @@ public final class KafkaReceiver<K, V> {
      */
     public Flux<KafkaReceiverRecord<K, V>> receiveManualInRanges(
             Collection<String> topics, OffsetRangeProvider provider) {
-        Comparator<RecordRange> recordRangeComparator =
-                Comparator.comparing(RecordRange::topicPartition, provider.topicPartitionComparator());
-
-        return Flux.using(options::createAdmin, it -> RecordRange.list(it, topics, provider), ReactiveAdmin::close)
-                .filter(RecordRange::hasNonNegativeLength)
-                .collectSortedList(recordRangeComparator)
-                .filter(it -> !it.isEmpty())
-                .flatMapMany(it -> receiveManualInRanges(it, provider.maxConcurrentTopicPartitions()));
+        return Flux.defer(() -> receiveBoundedManual(new BoundedPolling(topics, provider, this::validateCriteria)));
     }
 
     private Flux<Mono<ConsumerRecord<K, V>>> receiveAutoAck(ConsumptionSpec consumptionSpec) {
         return receiveManual(consumptionSpec).map(KafkaReceiver::toAutoAck);
     }
 
-    @SuppressWarnings("ReactiveStreamsPublisherImplementation")
     private Flux<KafkaReceiverRecord<K, V>> receiveManual(ConsumptionSpec consumptionSpec) {
         return receiveManual(new PollingSubscriptionFactory<>(options), consumptionSpec);
     }
 
-    @SuppressWarnings("ReactiveStreamsPublisherImplementation")
     private Flux<KafkaReceiverRecord<K, V>> receiveTxManual(KafkaTxManager txManager, ConsumptionSpec consumptionSpec) {
         return receiveTxManual(txManager, consumptionSpec, new PollingSubscriptionFactory<>(options));
     }
 
-    private Flux<KafkaReceiverRecord<K, V>> receiveManualInRanges(List<RecordRange> recordRanges, int maxConcurrency) {
-        BoundedPolling boundedPolling = new BoundedPolling(recordRanges, maxConcurrency);
-
+    private Flux<KafkaReceiverRecord<K, V>> receiveBoundedManual(BoundedPolling boundedPolling) {
         KafkaReceiverOptions<K, V> boundedOptions = options.toBuilder()
-                .consumerListener(boundedPolling)
-                .receptionListener(boundedPolling)
+                .receptionListenerFactory(() -> boundedPolling)
                 .pollStrategyFactory(() -> boundedPolling)
                 .build();
 
-        ConsumptionSpec consumptionSpec = recordRanges.stream()
-                .map(RecordRange::topicPartition)
-                .collect(Collectors.collectingAndThen(Collectors.toList(), ConsumptionSpec::assignFixed));
-
         Scheduler timer = options.createAuxiliaryScheduler();
-        return receiveManual(new PollingSubscriptionFactory<>(boundedOptions), consumptionSpec)
+        return receiveManual(new PollingSubscriptionFactory<>(boundedOptions), boundedPolling)
                 .takeUntilOther(boundedPolling.pollingAndProcessingCompleted(options.revocationGracePeriod(), timer))
                 .doFinally(__ -> timer.dispose())
                 .concatWith(boundedPolling.closed());
+    }
+
+    private void validateCriteria(OffsetCriteria offsetCriteria) {
+        if (offsetCriteria instanceof OffsetCriteria.ConsumerGroup consumerGroupCriteria) {
+            String groupId = consumerGroupCriteria.groupId();
+            if (groupId != null && !groupId.equals(options.groupId().orElse(null))) {
+                throw new IllegalArgumentException("Arbitrary consumer group in offset criteria is not supported");
+            }
+
+            Object resetStrategy = consumerGroupCriteria.resetStrategy();
+            if (resetStrategy != null && !resetStrategy.toString().equals(options.autoOffsetReset())) {
+                throw new IllegalArgumentException("Arbitrary reset strategy in offset criteria is not supported");
+            }
+        }
     }
 
     private static <K, V> Flux<KafkaReceiverRecord<K, V>> receiveManual(

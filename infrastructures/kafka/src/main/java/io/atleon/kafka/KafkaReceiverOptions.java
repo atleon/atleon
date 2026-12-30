@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -309,9 +310,14 @@ public final class KafkaReceiverOptions<K, V> {
         return closeTimeout;
     }
 
-    // FUTURE Consider making ReactiveAdmin abstract and allow clients to set factory method
-    ReactiveAdmin createAdmin() {
-        return ReactiveAdmin.create(consumerProperties);
+    java.util.Optional<String> groupId() {
+        return Optional.ofNullable(consumerProperties.get(ConsumerConfig.GROUP_ID_CONFIG))
+                .map(Object::toString);
+    }
+
+    String autoOffsetReset() {
+        Object property = consumerProperties.get(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG);
+        return property != null ? property.toString() : "latest";
     }
 
     private void validate() {

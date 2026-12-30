@@ -1,6 +1,7 @@
 package io.atleon.kafka;
 
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.Map;
@@ -52,8 +53,9 @@ public abstract class OffsetCriteria {
      * support querying offsets for arbitrary consumer groups. The necessary dependence on the
      * {@link org.apache.kafka.clients.admin.Admin} API to support this criteria will be removed in
      * a future release, thus requiring removal of this method. Clients may elect to migrate to
-     * usage of {@link ReactiveAdmin} to first reactively describe a consumer group in order to
-     * use {@link OffsetRangeProvider#usingRawOffsetRanges(Map)}} for (e.g.) reactive reception.
+     * {@link #consumerGroup()} and explicitly configure the group ID on the consumer or migrate to
+     * usage of {@link ReactiveAdmin} to first reactively describe a consumer group in order to use
+     * {@link OffsetRangeProvider#usingRawOffsetRanges(Map)}} for (e.g.) reactive reception.
      */
     @Deprecated
     public static OffsetCriteria consumerGroup(String groupId) {
@@ -70,12 +72,22 @@ public abstract class OffsetCriteria {
      * support querying offsets for arbitrary consumer groups. The necessary dependence on the
      * {@link org.apache.kafka.clients.admin.Admin} API to support this criteria will be removed in
      * a future release, thus requiring removal of this method. Clients may elect to migrate to
-     * usage of {@link ReactiveAdmin} to first reactively describe a consumer group in order to
-     * use {@link OffsetRangeProvider#usingRawOffsetRanges(Map)}} for (e.g.) reactive reception.
+     * {@link #consumerGroup()} and explicitly configure the group ID (and reset strategy) on the
+     * consumer or migrate to usage of {@link ReactiveAdmin} to first reactively describe a
+     * consumer group in order to use {@link OffsetRangeProvider#usingRawOffsetRanges(Map)}} for
+     * (e.g.) reactive reception.
      */
     @Deprecated
     public static OffsetCriteria consumerGroup(String groupId, OffsetResetStrategy resetStrategy) {
         return new ConsumerGroup(groupId, resetStrategy);
+    }
+
+    /**
+     * Points to the Record's offset which would be returned on the next poll using a consumer's
+     * configured {@code group.id}.
+     */
+    public static OffsetCriteria consumerGroup() {
+        return new ConsumerGroup();
     }
 
     /**
@@ -128,9 +140,14 @@ public abstract class OffsetCriteria {
 
     public static final class ConsumerGroup extends OffsetCriteria {
 
-        private final String groupId;
+        private final @Nullable String groupId;
 
-        private final OffsetResetStrategy resetStrategy;
+        private final @Nullable OffsetResetStrategy resetStrategy;
+
+        private ConsumerGroup() {
+            this.groupId = null;
+            this.resetStrategy = null;
+        }
 
         private ConsumerGroup(String groupId, OffsetResetStrategy resetStrategy) {
             this.groupId = groupId;
@@ -138,11 +155,13 @@ public abstract class OffsetCriteria {
         }
 
         @Deprecated
+        @Nullable
         public String groupId() {
             return groupId;
         }
 
         @Deprecated
+        @Nullable
         public OffsetResetStrategy resetStrategy() {
             return resetStrategy;
         }
