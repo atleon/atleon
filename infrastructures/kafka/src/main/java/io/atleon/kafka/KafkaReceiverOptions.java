@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -419,6 +420,23 @@ public final class KafkaReceiverOptions<K, V> {
         }
 
         /**
+         * Adds the provided {@link ReceptionListenerFactory} to the one currently configured. If
+         * the current one is a no-op, this has the same effect of simple setting. Else, the
+         * configured factory is turned into a "composite" factory, and this listener is added to
+         * it.
+         */
+        Builder<K, V> addReceptionListenerFactory(ReceptionListenerFactory receptionListenerFactory) {
+            if (this.receptionListenerFactory instanceof ReceptionListenerFactory.NoOp) {
+                return receptionListenerFactory(receptionListenerFactory);
+            } else if (this.receptionListenerFactory instanceof ReceptionListenerFactory.Composite composite) {
+                return receptionListenerFactory(composite.plus(receptionListenerFactory));
+            } else {
+                var factories = List.of(this.receptionListenerFactory, receptionListenerFactory);
+                return receptionListenerFactory(new ReceptionListenerFactory.Composite(factories));
+            }
+        }
+
+        /**
          * Configures the factory that's used to create {@link ReceptionListener} instances on a
          * per-reception, per-subscription basis. Defaults to no-op.
          */
@@ -476,6 +494,15 @@ public final class KafkaReceiverOptions<K, V> {
          */
         public Builder<K, V> acknowledgedAheadOfCommitOffsetTracking() {
             return offsetTrackingStrategy(OffsetTrackingStrategy.acknowledgedAheadOfCommit());
+        }
+
+        /**
+         * Configures the strategy used to produce instances of {@link OffsetTracker} for
+         * partitions on assignment.
+         */
+        Builder<K, V> offsetTrackingStrategy(OffsetTrackingStrategy offsetTrackingStrategy) {
+            this.offsetTrackingStrategy = offsetTrackingStrategy;
+            return this;
         }
 
         /**
@@ -625,11 +652,6 @@ public final class KafkaReceiverOptions<K, V> {
          */
         public Builder<K, V> closeTimeout(Duration closeTimeout) {
             this.closeTimeout = closeTimeout;
-            return this;
-        }
-
-        Builder<K, V> offsetTrackingStrategy(OffsetTrackingStrategy offsetTrackingStrategy) {
-            this.offsetTrackingStrategy = offsetTrackingStrategy;
             return this;
         }
 
