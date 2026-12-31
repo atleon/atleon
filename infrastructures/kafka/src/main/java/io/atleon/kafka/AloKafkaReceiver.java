@@ -164,15 +164,6 @@ public class AloKafkaReceiver<K, V> {
     public static final String CLOSE_TIMEOUT_CONFIG = CONFIG_PREFIX + "close.timeout";
 
     /**
-     * When rebalances occur, this configures the maximum duration that will be awaited for
-     * in-flight records to be acknowledged before allowing the rebalance to complete.
-     *
-     * @deprecated Use {@link #REVOCATION_GRACE_PERIOD_CONFIG}
-     */
-    @Deprecated
-    public static final String MAX_DELAY_REBALANCE_CONFIG = CONFIG_PREFIX + "max.delay.rebalance";
-
-    /**
      * Upon rebalancing, this configuration controls how long to wait for in-flight records from
      * any given revoked partition to be acknowledged before letting the rebalance continue.
      */
@@ -528,7 +519,8 @@ public class AloKafkaReceiver<K, V> {
                     .maxCommitAttempts(
                             config.loadInt(MAX_COMMIT_ATTEMPTS_CONFIG).orElse(defaultOptions.maxCommitAttempts()))
                     .offsetTrackingStrategy(loadOffsetTrackingStrategy().orElseGet(OffsetTrackingStrategy::simple))
-                    .revocationGracePeriod(loadRevocationGracePeriod().orElse(defaultOptions.revocationGracePeriod()))
+                    .revocationGracePeriod(config.loadDuration(REVOCATION_GRACE_PERIOD_CONFIG)
+                            .orElse(defaultOptions.revocationGracePeriod()))
                     .terminationGracePeriod(config.loadDuration(TERMINATION_GRACE_PERIOD_CONFIG)
                             .orElse(defaultOptions.terminationGracePeriod()))
                     .closeTimeout(config.loadDuration(CLOSE_TIMEOUT_CONFIG).orElse(DEFAULT_CLOSE_TIMEOUT))
@@ -553,16 +545,6 @@ public class AloKafkaReceiver<K, V> {
                     OFFSET_TRACKING_STRATEGY_CONFIG,
                     OffsetTrackingStrategy.class,
                     ReceiveResources::newPredefinedOffsetTrackingStrategy);
-        }
-
-        private Optional<Duration> loadRevocationGracePeriod() {
-            Optional<Duration> revocationGracePeriod = config.loadDuration(REVOCATION_GRACE_PERIOD_CONFIG);
-            revocationGracePeriod = revocationGracePeriod.isPresent()
-                    ? revocationGracePeriod
-                    : config.loadDuration(MAX_DELAY_REBALANCE_CONFIG);
-            return revocationGracePeriod.isPresent() || !acknowledgementQueueMode.isCompact()
-                    ? revocationGracePeriod
-                    : Optional.of(Duration.ZERO); // By default, disable delay if acknowledgements may be skipped
         }
 
         private ReceptionListener loadReceptionListener() {
