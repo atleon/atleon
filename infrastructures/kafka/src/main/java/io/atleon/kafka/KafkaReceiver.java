@@ -325,7 +325,7 @@ public final class KafkaReceiver<K, V> {
 
     private Flux<KafkaReceiverRecord<K, V>> receiveBoundedManual(BoundedPolling boundedPolling) {
         KafkaReceiverOptions<K, V> boundedOptions = options.toBuilder()
-                .receptionListenerFactory(() -> boundedPolling)
+                .addReceptionListenerFactory(() -> boundedPolling)
                 .pollStrategyFactory(() -> boundedPolling)
                 .build();
 
